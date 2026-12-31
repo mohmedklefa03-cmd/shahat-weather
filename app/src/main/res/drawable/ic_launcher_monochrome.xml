@@ -5,27 +5,38 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Two parallel sound-wave arcs in upper-left -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M33.08,42.20 A22,22 0 0,1 47.20,28.08"
+        android:pathData="M-6,42 C20,38 42,14 68,18 C88,21 98,34 114,30"
+        android:strokeAlpha="0.36"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="2.8" />
+        android:strokeWidth="1.5" />
+
     <path
         android:fillColor="#00000000"
-        android:pathData="M40.09,43.38 A15,15 0 0,1 48.38,35.09"
+        android:pathData="M-6,58 C22,52 39,26 65,30 C86,33 96,49 114,44"
+        android:strokeAlpha="0.62"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="2.8" />
+        android:strokeWidth="1.9" />
 
-    <!-- Dawn light dot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M-6,74 C20,68 38,44 61,46 C83,48 93,65 114,59"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.3" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M-6,90 C24,84 42,61 65,63 C85,65 95,80 114,75"
+        android:strokeAlpha="0.58"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,43.8 A5.2,5.2 0 1,0 54,54.2 A5.2,5.2 0 1,0 54,43.8 Z" />
-
-    <!-- Crescent-Noon geometric arc -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M31.2,53 A23,23 0 1,0 76.8,53 A23.58,23.58 0 0,1 31.2,53 Z" />
+        android:pathData="M61,40.6 A5.4,5.4 0 1,0 61,51.4 A5.4,5.4 0 1,0 61,40.6 Z" />
 </vector>

@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nidaa_emerald_deep">#061311</color>
-    <color name="nidaa_emerald_surface">#0E2420</color>
-    <color name="nidaa_gold">#F2C96B</color>
-    <color name="nidaa_text_primary">#F8FAF9</color>
-    <color name="nidaa_text_secondary">#A7BDB7</color>
-    <color name="nidaa_fajr_first">#7FD1C8</color>
-    <color name="ic_launcher_background">#061311</color>
+    <color name="mihwar_base_bg">#070D14</color>
+    <color name="mihwar_emerald_dark">#0C3B36</color>
+    <color name="mihwar_emerald_teal">#165A52</color>
+    <color name="mihwar_seafoam">#7FD6C2</color>
+    <color name="mihwar_shahat_gold">#F5B971</color>
 </resources>

@@ -2,45 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 100% Offline: deliberately NO INTERNET permission and NO READ_PHONE_STATE -->
-
-    <!-- Notifications & Exact Alarms -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- Foreground playback for Adhan audio + Flip to Mute -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-
-    <!-- Battery optimization exemption & Auto Silent (DND) -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
-
-    <!-- Optional GPS city detection & travel suggestion -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
-    <uses-feature
-        android:name="android.hardware.sensor.compass"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.location.gps"
-        android:required="false" />
+    <!-- Privacy-first: NO background location, NO forced GPS permission -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:name=".NidaaApp"
+        android:name=".MihwarApp"
         android:allowBackup="true"
-        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Nidaa"
+        android:theme="@style/Theme.Mihwar"
         tools:targetApi="35">
 
         <activity
@@ -48,80 +21,13 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.Nidaa"
-            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Mihwar"
             tools:ignore="LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Adhan & Reminder Foreground Audio Service -->
-        <service
-            android:name=".alarm.AdhanPlaybackService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
-        <!-- Exact Alarm Trigger Receiver -->
-        <receiver
-            android:name=".alarm.AdhanAlarmReceiver"
-            android:exported="false" />
-
-        <!-- Notification Mute/Stop Action Receiver -->
-        <receiver
-            android:name=".alarm.AdhanActionReceiver"
-            android:exported="false" />
-
-        <!-- Auto Silent Restore Receiver -->
-        <receiver
-            android:name=".alarm.AutoSilentRestoreReceiver"
-            android:exported="false" />
-
-        <!-- Live Update / Ongoing Notification & Widget Periodic Refresh Receiver -->
-        <receiver
-            android:name=".alarm.LiveUpdateReceiver"
-            android:exported="false" />
-
-        <!-- Reschedule Alarms on Reboot, App Update, Time/Timezone Change -->
-        <receiver
-            android:name=".alarm.BootReceiver"
-            android:directBootAware="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Compact Home Screen Widget -->
-        <receiver
-            android:name=".widget.NidaaCompactWidget"
-            android:exported="true"
-            android:label="@string/widget_compact_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_compact_info" />
-        </receiver>
-
-        <!-- Medium Home Screen Widget -->
-        <receiver
-            android:name=".widget.NidaaMediumWidget"
-            android:exported="true"
-            android:label="@string/widget_medium_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_medium_info" />
-        </receiver>
 
     </application>
 </manifest>

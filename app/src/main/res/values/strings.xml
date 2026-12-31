@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">نداء</string>
-    <string name="widget_compact_name">نداء — مصغّر</string>
-    <string name="widget_medium_name">نداء — مواقيت اليوم</string>
+    <string name="app_name">مِحور</string>
 </resources>
