@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Water
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -60,6 +66,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ly.mihwar.weather.data.model.AiBriefTopic
 import ly.mihwar.weather.data.model.DailyForecastItem
+import ly.mihwar.weather.data.model.MihwarSettings
+import ly.mihwar.weather.data.model.TempUnit
+import ly.mihwar.weather.data.model.UnitFormatter
 import ly.mihwar.weather.data.model.WeatherScenario
 import ly.mihwar.weather.ui.components.HourlySplineScrubber
 import ly.mihwar.weather.ui.components.MihwarHairline
@@ -83,15 +92,17 @@ private data class BentoSpec(
 )
 
 /**
- * Live Milestone 2 Editorial Home Screen wired to real Open-Meteo (ECMWF + ICON-EU/Global + GFS + CAMS + Marine):
- * - RTL-correct 7-day temperature range bar (Cold #7DD3FC on LOW side, Warm #F5B971 on HIGH side)
- * - Unified monoline vector weather icons (zero system emojis)
+ * Live Editorial Home Screen wired to Open-Meteo (ECMWF + ICON-EU/Global + GFS + CAMS + Marine):
+ * - Proper statusBars + displayCutout safe top padding across Android 10–15+
+ * - Configurable units (°C/°F, km/h/Knots), Reduced Motion, AI Brief toggle, and Settings entry
+ * - RTL-correct 7-day temperature range bar & unified monoline vector weather icons
  * - Zero duplicate Bento expansion: tapping any tile opens a sleek tonal detail bottom sheet
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     scenario: WeatherScenario,
+    settings: MihwarSettings,
     selectedHourIndex: Int,
     isRefreshing: Boolean,
     isOfflineFallback: Boolean,
@@ -100,9 +111,13 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenCityPicker: () -> Unit,
     onOpenModelsTab: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val moodPalette = LocalMoodPalette.current
+    val topSafePadding = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
     val safeIndex = selectedHourIndex.coerceIn(0, (scenario.hourlyPoints.lastIndex).coerceAtLeast(0))
     val activeHour = scenario.hourlyPoints[safeIndex]
 
@@ -110,8 +125,10 @@ fun HomeScreen(
     var activeSheetMetric by remember { mutableStateOf<BentoMetricId?>(null) }
 
     val activeBrief = remember(scenario, selectedAiTopic) { scenario.briefFor(selectedAiTopic) }
+    val tempUnit = settings.tempUnit
+    val windUnit = settings.windUnit
 
-    val bentoSpecs = remember(activeHour, scenario.city) {
+    val bentoSpecs = remember(activeHour, scenario.city, tempUnit, windUnit) {
         val precipCard = BentoSpec(
             id = BentoMetricId.PRECIP,
             shortLabel = if (activeHour.snowfallCm > 0.0) "الثلوج" else "الهطول",
@@ -134,13 +151,13 @@ fun HomeScreen(
             id = BentoMetricId.WIND,
             shortLabel = "الرياح",
             icon = Icons.Rounded.Air,
-            heroValue = "${activeHour.windSpeedKmh} كم/س",
-            shortStatus = "هبّات ${activeHour.windGustsKmh}",
+            heroValue = UnitFormatter.formatWind(activeHour.windSpeedKmh, windUnit),
+            shortStatus = "هبّات ${UnitFormatter.convertWind(activeHour.windGustsKmh, windUnit)}",
             detailTitle = "الرياح والضغط الجوي",
             detailNote = "تزداد الهبّات عادة فوق مرتفعات شحات والبيضاء والساحل المكشوف مقارنة بالسرعة المتوسطة.",
             details = listOf(
-                "سرعة الرياح" to "${activeHour.windSpeedKmh} كم/س",
-                "أقصى هبّة" to "${activeHour.windGustsKmh} كم/س",
+                "سرعة الرياح" to UnitFormatter.formatWind(activeHour.windSpeedKmh, windUnit),
+                "أقصى هبّة" to UnitFormatter.formatWind(activeHour.windGustsKmh, windUnit),
                 "الاتجاه" to activeHour.windDirAr,
                 "الضغط السطحي" to "${activeHour.pressureHpa} hPa"
             )
@@ -164,8 +181,8 @@ fun HomeScreen(
                 "مدى الرؤية" to "${activeHour.visibilityKm} كم",
                 "حالة الطرق" to roadStatus,
                 "الرطوبة النسبية" to "${activeHour.humidityPct}%",
-                "نقطة الندى" to "${activeHour.dewPointC}°",
-                "الحرارة المحسوسة" to "${activeHour.feelsLikeC}°",
+                "نقطة الندى" to UnitFormatter.formatTemp(activeHour.dewPointC, tempUnit),
+                "الحرارة المحسوسة" to UnitFormatter.formatTemp(activeHour.feelsLikeC, tempUnit),
                 "مؤشر UV" to "${activeHour.uvIndex}"
             )
         )
@@ -223,12 +240,12 @@ fun HomeScreen(
         contentPadding = PaddingValues(
             start = 20.dp,
             end = 20.dp,
-            top = 12.dp,
-            bottom = 126.dp
+            top = topSafePadding + 14.dp,
+            bottom = 128.dp
         ),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // 1) Minimalist Borderless Top Bar: Manual City Pill + Live Refresh + Model Agreement Chip
+        // 1) Minimalist Borderless Top Bar: Manual City Pill + Refresh + Model Agreement + Settings Gear
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -241,7 +258,7 @@ fun HomeScreen(
                             .clip(RoundedCornerShape(50))
                             .background(Color(0x520B141E))
                             .clickable { onOpenCityPicker() }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -250,13 +267,13 @@ fun HomeScreen(
                                 .clip(CircleShape)
                                 .background(MihwarColors.ShahatGold)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = scenario.city.nameAr,
                             style = MaterialTheme.typography.titleLarge,
                             color = MihwarColors.TextPrimary
                         )
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(2.dp))
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "تغيير المدينة",
@@ -265,11 +282,14 @@ fun HomeScreen(
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         if (isRefreshing) {
                             CircularProgressIndicator(
                                 modifier = Modifier
-                                    .padding(horizontal = 8.dp)
+                                    .padding(horizontal = 6.dp)
                                     .size(18.dp),
                                 strokeWidth = 2.dp,
                                 color = moodPalette.accent
@@ -288,20 +308,33 @@ fun HomeScreen(
                             }
                         }
 
-                        Spacer(Modifier.width(4.dp))
-
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(moodPalette.accent.copy(alpha = 0.14f))
                                 .clickable { onOpenModelsTab() }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "توافق النماذج ${scenario.modelAgreementPct}%",
+                                text = "توافق ${scenario.modelAgreementPct}%",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = moodPalette.accent
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x520B141E))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "الإعدادات",
+                                tint = MihwarColors.TextSecondary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -369,7 +402,7 @@ fun HomeScreen(
                 )
 
                 Text(
-                    text = "${activeHour.tempC}°",
+                    text = UnitFormatter.formatTemp(activeHour.tempC, tempUnit),
                     style = MaterialTheme.typography.displayLarge,
                     color = MihwarColors.TextPrimary
                 )
@@ -387,13 +420,13 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "المحسوسة ${activeHour.feelsLikeC}°",
+                        text = "المحسوسة ${UnitFormatter.formatTemp(activeHour.feelsLikeC, tempUnit)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MihwarColors.TextSecondary
                     )
                     Text("•", style = MaterialTheme.typography.bodyMedium, color = MihwarColors.TextMuted)
                     Text(
-                        text = "العظمى ${scenario.hiTempC}°  /  الصغرى ${scenario.loTempC}°",
+                        text = "العظمى ${UnitFormatter.formatTemp(scenario.hiTempC, tempUnit)}  /  الصغرى ${UnitFormatter.formatTemp(scenario.loTempC, tempUnit)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MihwarColors.TextSecondary
                     )
@@ -402,85 +435,90 @@ fun HomeScreen(
         }
 
         // 3) Sculptural Living AI Orb Overlapping Top-Center of Borderless Brief + 3 Instant Chips
-        item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                MihwarTonalSurface(
-                    modifier = Modifier.padding(top = 26.dp),
-                    cornerRadius = 28.dp,
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 36.dp, bottom = 18.dp)
+        if (settings.aiBriefEnabled) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    MihwarTonalSurface(
+                        modifier = Modifier.padding(top = 26.dp),
+                        cornerRadius = 28.dp,
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 36.dp, bottom = 18.dp)
                     ) {
-                        Text(
-                            text = "موجز مِحور الذكي",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = moodPalette.accent
-                        )
-
-                        Crossfade(
-                            targetState = activeBrief,
-                            animationSpec = tween(220),
-                            label = "aiBriefSwitch"
-                        ) { brief ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = brief.decisionLine1,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MihwarColors.TextPrimary,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Text(
-                                    text = brief.decisionLine2,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MihwarColors.TextSecondary,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        MihwarHairline(modifier = Modifier.padding(vertical = 2.dp))
-
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AiBriefTopic.entries.forEach { topic ->
-                                val active = topic == selectedAiTopic
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (active) moodPalette.accent.copy(alpha = 0.22f)
-                                            else Color(0x18FFFFFF)
-                                        )
-                                        .clickable { selectedAiTopic = topic }
-                                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                            Text(
+                                text = if (scenario.isAiFromWorker) "موجز مِحور الذكي (مخبّأ)" else "موجز مِحور الذكي",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = moodPalette.accent
+                            )
+
+                            Crossfade(
+                                targetState = activeBrief,
+                                animationSpec = tween(if (settings.reducedMotion) 80 else 220),
+                                label = "aiBriefSwitch"
+                            ) { brief ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = topic.chipLabelAr,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) moodPalette.accent else MihwarColors.TextSecondary,
-                                        maxLines = 1
+                                        text = brief.decisionLine1,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MihwarColors.TextPrimary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
+                                    Text(
+                                        text = brief.decisionLine2,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MihwarColors.TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            MihwarHairline(modifier = Modifier.padding(vertical = 2.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                AiBriefTopic.entries.forEach { topic ->
+                                    val active = topic == selectedAiTopic
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (active) moodPalette.accent.copy(alpha = 0.22f)
+                                                else Color(0x18FFFFFF)
+                                            )
+                                            .clickable { selectedAiTopic = topic }
+                                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = topic.chipLabelAr,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) moodPalette.accent else MihwarColors.TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                SculpturalAiOrb(size = 54.dp)
+                    SculpturalAiOrb(
+                        size = 54.dp,
+                        reducedMotion = settings.reducedMotion
+                    )
+                }
             }
         }
 
@@ -489,7 +527,9 @@ fun HomeScreen(
             HourlySplineScrubber(
                 points = scenario.hourlyPoints,
                 selectedIndex = safeIndex,
-                onSelectIndex = onSelectHourIndex
+                onSelectIndex = onSelectHourIndex,
+                tempUnit = tempUnit,
+                windUnit = windUnit
             )
         }
 
@@ -522,7 +562,7 @@ fun HomeScreen(
 
         // 6) Compact Borderless 7-Day Outlook Strip (RTL-Fixed Cold->Warm Gradient Bar + Monoline Icons)
         item {
-            SevenDayOutlookStrip(days = scenario.dailyOutlook)
+            SevenDayOutlookStrip(days = scenario.dailyOutlook, tempUnit = tempUnit)
         }
 
         // 7) Minimalist Solar/Lunar Hairline Row + Visible CC BY 4.0 Open Data Attribution
@@ -703,7 +743,10 @@ private fun CompactBentoTile(
  *   and warm (#F5B971) aligns to the LEFT (HIGH side). Never reversed.
  */
 @Composable
-private fun SevenDayOutlookStrip(days: List<DailyForecastItem>) {
+private fun SevenDayOutlookStrip(
+    days: List<DailyForecastItem>,
+    tempUnit: TempUnit
+) {
     if (days.isEmpty()) return
     val moodPalette = LocalMoodPalette.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -766,7 +809,7 @@ private fun SevenDayOutlookStrip(days: List<DailyForecastItem>) {
 
                         // LOW temperature sits on the RIGHT side of the bar in RTL
                         Text(
-                            text = "${day.minTempC}°",
+                            text = UnitFormatter.formatTemp(day.minTempC, tempUnit),
                             style = MaterialTheme.typography.labelLarge,
                             color = MihwarColors.TextMuted,
                             textAlign = TextAlign.End,
@@ -835,7 +878,7 @@ private fun SevenDayOutlookStrip(days: List<DailyForecastItem>) {
 
                         // HIGH temperature sits on the LEFT side of the bar in RTL
                         Text(
-                            text = "${day.maxTempC}°",
+                            text = UnitFormatter.formatTemp(day.maxTempC, tempUnit),
                             style = MaterialTheme.typography.labelLarge,
                             color = MihwarColors.TextPrimary,
                             textAlign = TextAlign.Start,

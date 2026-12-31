@@ -44,11 +44,19 @@ import ly.mihwar.weather.ui.theme.MihwarColors
 @Composable
 fun CitySelectorSheet(
     selectedCityId: String,
+    savedCityIds: List<String> = emptyList(),
     onSelectCity: (LibyanCity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val moodPalette = LocalMoodPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val orderedCities = if (savedCityIds.isEmpty()) {
+        LibyanCities.all
+    } else {
+        val saved = savedCityIds.mapNotNull { id -> LibyanCities.all.find { it.id == id } }
+        val remaining = LibyanCities.all.filter { city -> saved.none { it.id == city.id } }
+        saved + remaining
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -77,7 +85,7 @@ fun CitySelectorSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
-                items(LibyanCities.all, key = { it.id }) { city ->
+                items(orderedCities, key = { it.id }) { city ->
                     val isSelected = city.id == selectedCityId
                     val modelTag = if (city.latitude >= 30.0) "ICON-EU • 6.5 كم" else "ICON-Global"
                     val coastalTag = if (city.isCoastal) " • ساحلي" else ""

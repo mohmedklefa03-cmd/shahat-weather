@@ -122,28 +122,38 @@ fun MihwarHairline(modifier: Modifier = Modifier) {
 @Composable
 fun SculpturalAiOrb(
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp
+    size: Dp = 56.dp,
+    reducedMotion: Boolean = false
 ) {
     val moodPalette = LocalMoodPalette.current
-    val infinite = rememberInfiniteTransition(label = "sculpturalOrb")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orbBreath"
-    )
-    val orbitDeg by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbOrbit"
-    )
+    val pulse: Float
+    val orbitDeg: Float
+    if (reducedMotion) {
+        pulse = 1.0f
+        orbitDeg = 35f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "sculpturalOrb")
+        val animPulse by infinite.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "orbBreath"
+        )
+        val animOrbit by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orbOrbit"
+        )
+        pulse = animPulse
+        orbitDeg = animOrbit
+    }
 
     Canvas(modifier = modifier.size(size)) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)

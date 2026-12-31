@@ -1,6 +1,7 @@
 package ly.mihwar.weather.ui
 
 import android.app.Application
+import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,13 +13,16 @@ import ly.mihwar.weather.data.cache.MihwarCacheStore
 import ly.mihwar.weather.data.cities.LibyanCities
 import ly.mihwar.weather.data.mock.ShahatMockRepository
 import ly.mihwar.weather.data.model.LibyanCity
-import ly.mihwar.weather.data.model.WeatherMood
+import ly.mihwar.weather.data.model.MihwarSettings
 import ly.mihwar.weather.data.model.WeatherScenario
 import ly.mihwar.weather.data.repository.WeatherRepository
+import ly.mihwar.weather.widget.MihwarGlanceWidget
+import ly.mihwar.weather.worker.WeatherAlertWorker
 
 data class MihwarUiState(
     val selectedCity: LibyanCity = LibyanCities.defaultCity,
     val scenario: WeatherScenario = ShahatMockRepository.defaultShahatScenario().copy(isFromCache = true),
+    val settings: MihwarSettings = MihwarSettings(),
     val selectedHourIndex: Int = 0,
     val isRefreshing: Boolean = false,
     val isOfflineFallback: Boolean = false,
@@ -27,19 +31,30 @@ data class MihwarUiState(
 
 class MihwarViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = WeatherRepository(MihwarCacheStore(application.applicationContext))
+    private val appContext = application.applicationContext
+    private val repository = WeatherRepository(MihwarCacheStore(appContext))
 
     private val _uiState = MutableStateFlow(MihwarUiState())
     val uiState: StateFlow<MihwarUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
+            repository.settingsFlow.collect { latestSettings ->
+                _uiState.update { it.copy(settings = latestSettings) }
+            }
+        }
+
+        viewModelScope.launch {
+            val initialSettings = repository.getSettings()
+            WeatherAlertWorker.syncSchedule(appContext, initialSettings)
+
             val savedCity = repository.getSelectedCity()
             val cached = repository.loadInitialScenario(savedCity)
             _uiState.update {
                 it.copy(
                     selectedCity = savedCity,
                     scenario = cached,
+                    settings = initialSettings,
                     selectedHourIndex = 0,
                     isOfflineFallback = cached.isFromCache
                 )
@@ -61,6 +76,7 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                     statusNoteAr = null
                 )
             }
+            runCatching { MihwarGlanceWidget().updateAll(appContext) }
             refreshCity(city)
         }
     }
@@ -69,6 +85,20 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { state ->
             val clamped = index.coerceIn(0, (state.scenario.hourlyPoints.lastIndex).coerceAtLeast(0))
             state.copy(selectedHourIndex = clamped)
+        }
+    }
+
+    fun updateSettings(transform: (MihwarSettings) -> MihwarSettings) {
+        viewModelScope.launch {
+            val previousUrl = _uiState.value.settings.cloudflareWorkerUrl
+            val updated = repository.updateSettings(transform)
+            _uiState.update { it.copy(settings = updated) }
+            WeatherAlertWorker.syncSchedule(appContext, updated)
+            runCatching { MihwarGlanceWidget().updateAll(appContext) }
+
+            if (updated.cloudflareWorkerUrl != previousUrl) {
+                refreshCity(_uiState.value.selectedCity)
+            }
         }
     }
 
@@ -91,6 +121,7 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                         statusNoteAr = null
                     )
                 }
+                runCatching { MihwarGlanceWidget().updateAll(appContext) }
             }.onFailure {
                 _uiState.update {
                     if (it.selectedCity.id != city.id) it

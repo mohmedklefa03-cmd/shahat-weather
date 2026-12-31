@@ -7,11 +7,17 @@ import ly.mihwar.weather.data.engine.ModelAgreementCalculator
 import ly.mihwar.weather.data.mock.ShahatMockRepository
 import ly.mihwar.weather.data.model.AiBriefTopic
 import ly.mihwar.weather.data.model.ModelSnapshot
+import ly.mihwar.weather.data.model.TempUnit
+import ly.mihwar.weather.data.model.UnitFormatter
 import ly.mihwar.weather.data.model.WeatherMood
+import ly.mihwar.weather.data.model.WindUnit
 import ly.mihwar.weather.data.remote.OpenMeteoClient
+import ly.mihwar.weather.data.remote.RainViewerClient
+import ly.mihwar.weather.ui.screens.ModelDivergenceEvaluator
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,17 +46,17 @@ class MihwarEngineTest {
     @Test
     fun modelAgreementReflectsConvergenceAndDivergence() {
         val tight = listOf(
-            ModelSnapshot("ECMWF", "ecmwf_ifs025", 10, 20, 1.0, 0.0, 24),
-            ModelSnapshot("ICON-EU", "icon_eu", 10, 25, 1.2, 0.0, 25),
-            ModelSnapshot("GFS", "gfs_seamless", 11, 20, 0.8, 0.0, 23)
+            ModelSnapshot(modelNameAr = "ECMWF", modelCode = "ecmwf_ifs025", tempC = 10, feelsLikeC = 8, precipProbPct = 20, precipMm = 1.0, snowCm = 0.0, windSpeedKmh = 18, windGustKmh = 24),
+            ModelSnapshot(modelNameAr = "ICON-EU", modelCode = "icon_eu", tempC = 10, feelsLikeC = 8, precipProbPct = 25, precipMm = 1.2, snowCm = 0.0, windSpeedKmh = 19, windGustKmh = 25),
+            ModelSnapshot(modelNameAr = "GFS", modelCode = "gfs_seamless", tempC = 11, feelsLikeC = 9, precipProbPct = 20, precipMm = 0.8, snowCm = 0.0, windSpeedKmh = 17, windGustKmh = 23)
         )
         val tightRes = ModelAgreementCalculator.compute(tight)
         assertTrue("Expected >= 88%, got ${tightRes.confidencePct}", tightRes.confidencePct >= 88)
 
         val divergent = listOf(
-            ModelSnapshot("ECMWF", "ecmwf_ifs025", 2, 90, 18.0, 4.5, 65),
-            ModelSnapshot("ICON-EU", "icon_eu", 7, 30, 2.0, 0.0, 35),
-            ModelSnapshot("GFS", "gfs_seamless", 10, 10, 0.0, 0.0, 22)
+            ModelSnapshot(modelNameAr = "ECMWF", modelCode = "ecmwf_ifs025", tempC = 2, feelsLikeC = -2, precipProbPct = 90, precipMm = 18.0, snowCm = 4.5, windSpeedKmh = 42, windGustKmh = 65),
+            ModelSnapshot(modelNameAr = "ICON-EU", modelCode = "icon_eu", tempC = 7, feelsLikeC = 4, precipProbPct = 30, precipMm = 2.0, snowCm = 0.0, windSpeedKmh = 24, windGustKmh = 35),
+            ModelSnapshot(modelNameAr = "GFS", modelCode = "gfs_seamless", tempC = 10, feelsLikeC = 9, precipProbPct = 10, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 14, windGustKmh = 22)
         )
         val divRes = ModelAgreementCalculator.compute(divergent)
         assertTrue("Expected < 65%, got ${divRes.confidencePct}", divRes.confidencePct < 65)
@@ -224,5 +230,44 @@ class MihwarEngineTest {
                 assertTrue(brief.decisionLine2.isNotBlank())
             }
         }
+    }
+
+    @Test
+    fun unitFormatterConvertsTemperatureAndWindAccurately() {
+        assertEquals("0°", UnitFormatter.formatTemp(0, TempUnit.CELSIUS))
+        assertEquals("32°", UnitFormatter.formatTemp(0, TempUnit.FAHRENHEIT))
+        assertEquals("68°", UnitFormatter.formatTemp(20, TempUnit.FAHRENHEIT))
+
+        assertEquals("50 كم/س", UnitFormatter.formatWind(50, WindUnit.KMH))
+        assertEquals("27 عقدة", UnitFormatter.formatWind(50, WindUnit.KNOTS))
+    }
+
+    @Test
+    fun modelDivergenceEvaluatorDetectsThresholds() {
+        assertFalse(ModelDivergenceEvaluator.isIntDivergent(listOf(10, 11, 10), 2))
+        assertTrue(ModelDivergenceEvaluator.isIntDivergent(listOf(10, 12, 11), 2))
+        assertFalse(ModelDivergenceEvaluator.isDoubleDivergent(listOf(1.0, 2.5, 3.0), 5.0))
+        assertTrue(ModelDivergenceEvaluator.isDoubleDivergent(listOf(1.0, 7.5, 3.0), 5.0))
+    }
+
+    @Test
+    fun rainViewerManifestParserBuildsLiveSatelliteAndRainUrls() {
+        val sample = """
+        {
+          "host": "https://tilecache.rainviewer.com",
+          "radar": {
+            "past": [{"time": 1735660800, "path": "/v2/radar/1735660800"}],
+            "nowcast": [{"time": 1735661400, "path": "/v2/radar/1735661400"}]
+          },
+          "satellite": {
+            "infrared": [{"time": 1735660800, "path": "/v2/satellite/1735660800"}]
+          }
+        }
+        """.trimIndent()
+        val manifest = RainViewerClient.parseManifestJson(sample)
+        assertEquals(1, manifest.satelliteFrames.size)
+        assertEquals(2, manifest.rainFrames.size)
+        assertTrue(manifest.satelliteFrames.first().second.contains("/v2/satellite/1735660800/256/{z}/{x}/{y}/0/0_0.png"))
+        assertTrue(manifest.rainFrames.last().second.contains("/v2/radar/1735661400/256/{z}/{x}/{y}/2/1_1.png"))
     }
 }

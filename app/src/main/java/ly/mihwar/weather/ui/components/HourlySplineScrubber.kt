@@ -40,7 +40,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ly.mihwar.weather.R
 import ly.mihwar.weather.data.model.HourlyWeatherPoint
+import ly.mihwar.weather.data.model.TempUnit
+import ly.mihwar.weather.data.model.UnitFormatter
 import ly.mihwar.weather.data.model.WeatherMood
+import ly.mihwar.weather.data.model.WindUnit
 import ly.mihwar.weather.ui.theme.LocalMoodPalette
 import ly.mihwar.weather.ui.theme.MihwarColors
 import kotlin.math.roundToInt
@@ -69,6 +72,8 @@ fun HourlySplineScrubber(
     points: List<HourlyWeatherPoint>,
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
+    tempUnit: TempUnit = TempUnit.CELSIUS,
+    windUnit: WindUnit = WindUnit.KMH,
     modifier: Modifier = Modifier
 ) {
     if (points.size < 2) return
@@ -115,7 +120,7 @@ fun HourlySplineScrubber(
                 color = MihwarColors.TextPrimary
             )
             Text(
-                text = "${active.hourLabel} • هطول ${active.precipProbPct}% • رياح ${active.windSpeedKmh} كم/س",
+                text = "${active.hourLabel} • هطول ${active.precipProbPct}% • رياح ${UnitFormatter.formatWind(active.windSpeedKmh, windUnit)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = moodPalette.accent
             )
@@ -151,7 +156,7 @@ fun HourlySplineScrubber(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${pt.tempC}°",
+                        text = UnitFormatter.formatTemp(pt.tempC, tempUnit),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) MihwarColors.TextPrimary else MihwarColors.TextSecondary

@@ -37,46 +37,55 @@ import kotlin.random.Random
 @Composable
 fun AtmosphericAuroraBackground(
     mood: WeatherMood,
+    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = mood.toPalette()
 
     val topColor by animateColorAsState(
         targetValue = palette.auroraTop,
-        animationSpec = tween(750),
+        animationSpec = tween(if (reducedMotion) 180 else 750),
         label = "auroraTop"
     )
     val midColor by animateColorAsState(
         targetValue = palette.auroraMid,
-        animationSpec = tween(750),
+        animationSpec = tween(if (reducedMotion) 180 else 750),
         label = "auroraMid"
     )
     val accentColor by animateColorAsState(
         targetValue = palette.accent,
-        animationSpec = tween(750),
+        animationSpec = tween(if (reducedMotion) 180 else 750),
         label = "auroraAccent"
     )
 
-    val infinite = rememberInfiniteTransition(label = "auroraMotion")
-    val drift by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "drift"
-    )
-
-    val snowPhase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "snowFall"
-    )
+    val drift: Float
+    val snowPhase: Float
+    if (reducedMotion) {
+        drift = 0f
+        snowPhase = 0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "auroraMotion")
+        val animDrift by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28318f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "drift"
+        )
+        val animSnow by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "snowFall"
+        )
+        drift = animDrift
+        snowPhase = animSnow
+    }
 
     val snowFlakes = remember {
         val rng = Random(2027)
@@ -173,7 +182,7 @@ fun AtmosphericAuroraBackground(
         }
 
         // Layer 3: Gentle minimal falling snow particles on SNOW_FROST mood
-        if (palette.hasSnowParticles) {
+        if (palette.hasSnowParticles && !reducedMotion) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 snowFlakes.forEachIndexed { idx, (fx, startY, radius) ->
                     val speed = 0.62f + (idx % 4) * 0.16f

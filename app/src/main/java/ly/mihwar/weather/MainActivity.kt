@@ -2,15 +2,17 @@ package ly.mihwar.weather
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,8 +28,9 @@ import ly.mihwar.weather.ui.components.FloatingPillBottomNavWithScrim
 import ly.mihwar.weather.ui.components.MihwarTab
 import ly.mihwar.weather.ui.screens.CitySelectorSheet
 import ly.mihwar.weather.ui.screens.HomeScreen
-import ly.mihwar.weather.ui.screens.MapPreviewScreen
+import ly.mihwar.weather.ui.screens.MapScreen
 import ly.mihwar.weather.ui.screens.ModelsScreen
+import ly.mihwar.weather.ui.screens.SettingsScreen
 import ly.mihwar.weather.ui.theme.MihwarTheme
 import java.util.Locale
 
@@ -44,7 +47,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         setContent {
             MihwarAppRoot()
         }
@@ -58,29 +64,41 @@ private fun MihwarAppRoot(
     val uiState by viewModel.uiState.collectAsState()
     var selectedTab by remember { mutableStateOf(MihwarTab.HOME) }
     var showCityPicker by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     val scenario = uiState.scenario
+    val settings = uiState.settings
     val safeIndex = uiState.selectedHourIndex.coerceIn(0, (scenario.hourlyPoints.lastIndex).coerceAtLeast(0))
     val liveMood = scenario.hourlyPoints[safeIndex].mood
+
+    BackHandler(enabled = showSettings) {
+        showSettings = false
+    }
 
     MihwarTheme(mood = liveMood) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Live adaptive atmospheric aurora + subtle breathing hero isobar contours + snow particles
-            AtmosphericAuroraBackground(mood = liveMood)
+            AtmosphericAuroraBackground(
+                mood = liveMood,
+                reducedMotion = settings.reducedMotion
+            )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-            ) {
+            if (showSettings) {
+                SettingsScreen(
+                    settings = settings,
+                    onUpdateSettings = viewModel::updateSettings,
+                    onClose = { showSettings = false }
+                )
+            } else {
                 Crossfade(
                     targetState = selectedTab,
-                    animationSpec = tween(220),
+                    animationSpec = tween(if (settings.reducedMotion) 100 else 220),
                     label = "mihwarTabs"
                 ) { tab ->
                     when (tab) {
                         MihwarTab.HOME -> HomeScreen(
                             scenario = scenario,
+                            settings = settings,
                             selectedHourIndex = safeIndex,
                             isRefreshing = uiState.isRefreshing,
                             isOfflineFallback = uiState.isOfflineFallback,
@@ -88,10 +106,17 @@ private fun MihwarAppRoot(
                             onSelectHourIndex = viewModel::selectHourIndex,
                             onRefresh = viewModel::refreshNow,
                             onOpenCityPicker = { showCityPicker = true },
-                            onOpenModelsTab = { selectedTab = MihwarTab.MODELS }
+                            onOpenModelsTab = { selectedTab = MihwarTab.MODELS },
+                            onOpenSettings = { showSettings = true }
                         )
-                        MihwarTab.MODELS -> ModelsScreen(scenario = scenario)
-                        MihwarTab.MAP -> MapPreviewScreen(scenario = scenario)
+                        MihwarTab.MODELS -> ModelsScreen(
+                            scenario = scenario,
+                            settings = settings
+                        )
+                        MihwarTab.MAP -> MapScreen(
+                            scenario = scenario,
+                            settings = settings
+                        )
                     }
                 }
 
@@ -106,6 +131,7 @@ private fun MihwarAppRoot(
             if (showCityPicker) {
                 CitySelectorSheet(
                     selectedCityId = uiState.selectedCity.id,
+                    savedCityIds = settings.savedCityIds,
                     onSelectCity = { chosen -> viewModel.selectCity(chosen) },
                     onDismiss = { showCityPicker = false }
                 )

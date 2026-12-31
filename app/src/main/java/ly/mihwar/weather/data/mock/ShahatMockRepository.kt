@@ -77,9 +77,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 5, false, 6, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 2, 82, 11.4, 4.2, 58),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 1, 88, 13.0, 5.1, 61),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 2, 76, 9.8, 3.4, 55)
+                    ModelSnapshot(modelNameAr = "ECMWF الأوروبي", modelCode = "ecmwf_ifs025", tempC = 2, feelsLikeC = -2, precipProbPct = 82, precipMm = 11.4, snowCm = 4.2, windSpeedKmh = 34, windGustKmh = 58),
+                    ModelSnapshot(modelNameAr = iconLabel, modelCode = city.preferredIconModel, tempC = 1, feelsLikeC = -3, precipProbPct = 88, precipMm = 13.0, snowCm = 5.1, windSpeedKmh = 38, windGustKmh = 61),
+                    ModelSnapshot(modelNameAr = "GFS الأمريكي", modelCode = "gfs_seamless", tempC = 2, feelsLikeC = -1, precipProbPct = 76, precipMm = 9.8, snowCm = 3.4, windSpeedKmh = 31, windGustKmh = 55)
                 ),
                 hourlyPrecipBars = listOf(
                     ly.mihwar.weather.data.model.HourlyPrecipBar("الآن", 82, 2.4, 1.8),
@@ -142,9 +142,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 10, false, 8, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 9, 90, 24.5, 0.0, 68),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 8, 94, 26.8, 0.0, 72),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 10, 82, 19.2, 0.0, 61)
+                    ModelSnapshot(modelNameAr = "ECMWF الأوروبي", modelCode = "ecmwf_ifs025", tempC = 9, feelsLikeC = 6, precipProbPct = 90, precipMm = 24.5, snowCm = 0.0, windSpeedKmh = 42, windGustKmh = 68),
+                    ModelSnapshot(modelNameAr = iconLabel, modelCode = city.preferredIconModel, tempC = 8, feelsLikeC = 5, precipProbPct = 94, precipMm = 26.8, snowCm = 0.0, windSpeedKmh = 46, windGustKmh = 72),
+                    ModelSnapshot(modelNameAr = "GFS الأمريكي", modelCode = "gfs_seamless", tempC = 10, feelsLikeC = 7, precipProbPct = 82, precipMm = 19.2, snowCm = 0.0, windSpeedKmh = 38, windGustKmh = 61)
                 )
             )
 
@@ -195,9 +195,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 10, false, 8, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 10, 15, 0.0, 0.0, 18),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 10, 18, 0.2, 0.0, 19),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 11, 12, 0.0, 0.0, 17)
+                    ModelSnapshot(modelNameAr = "ECMWF الأوروبي", modelCode = "ecmwf_ifs025", tempC = 10, feelsLikeC = 9, precipProbPct = 15, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 11, windGustKmh = 18),
+                    ModelSnapshot(modelNameAr = iconLabel, modelCode = city.preferredIconModel, tempC = 10, feelsLikeC = 9, precipProbPct = 18, precipMm = 0.2, snowCm = 0.0, windSpeedKmh = 12, windGustKmh = 19),
+                    ModelSnapshot(modelNameAr = "GFS الأمريكي", modelCode = "gfs_seamless", tempC = 11, feelsLikeC = 10, precipProbPct = 12, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 10, windGustKmh = 17)
                 )
             )
 
@@ -248,9 +248,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 4, false, 13, 21)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 27, 4, 0.0, 0.0, 62),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 28, 5, 0.0, 0.0, 66),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 26, 6, 0.0, 0.0, 58)
+                    ModelSnapshot(modelNameAr = "ECMWF الأوروبي", modelCode = "ecmwf_ifs025", tempC = 27, feelsLikeC = 28, precipProbPct = 4, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 39, windGustKmh = 62),
+                    ModelSnapshot(modelNameAr = iconLabel, modelCode = city.preferredIconModel, tempC = 28, feelsLikeC = 29, precipProbPct = 5, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 41, windGustKmh = 66),
+                    ModelSnapshot(modelNameAr = "GFS الأمريكي", modelCode = "gfs_seamless", tempC = 26, feelsLikeC = 27, precipProbPct = 6, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 36, windGustKmh = 58)
                 )
             )
 
@@ -301,9 +301,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 2, false, 15, 25)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 21, 5, 0.0, 0.0, 23),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 21, 4, 0.0, 0.0, 24),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 22, 6, 0.0, 0.0, 22)
+                    ModelSnapshot(modelNameAr = "ECMWF الأوروبي", modelCode = "ecmwf_ifs025", tempC = 21, feelsLikeC = 21, precipProbPct = 5, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 15, windGustKmh = 23),
+                    ModelSnapshot(modelNameAr = iconLabel, modelCode = city.preferredIconModel, tempC = 21, feelsLikeC = 21, precipProbPct = 4, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 16, windGustKmh = 24),
+                    ModelSnapshot(modelNameAr = "GFS الأمريكي", modelCode = "gfs_seamless", tempC = 22, feelsLikeC = 22, precipProbPct = 6, precipMm = 0.0, snowCm = 0.0, windSpeedKmh = 14, windGustKmh = 22)
                 )
             )
         }

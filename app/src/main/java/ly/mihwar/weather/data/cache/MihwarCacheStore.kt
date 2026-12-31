@@ -3,9 +3,11 @@ package ly.mihwar.weather.data.cache
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import ly.mihwar.weather.data.cities.LibyanCities
@@ -14,26 +16,91 @@ import ly.mihwar.weather.data.model.ContextualAiBrief
 import ly.mihwar.weather.data.model.DailyForecastItem
 import ly.mihwar.weather.data.model.HourlyPrecipBar
 import ly.mihwar.weather.data.model.HourlyWeatherPoint
+import ly.mihwar.weather.data.model.MihwarSettings
 import ly.mihwar.weather.data.model.ModelSnapshot
+import ly.mihwar.weather.data.model.TempUnit
 import ly.mihwar.weather.data.model.WeatherMood
 import ly.mihwar.weather.data.model.WeatherScenario
+import ly.mihwar.weather.data.model.WindUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.mihwarDataStore: DataStore<Preferences> by preferencesDataStore(name = "mihwar_weather_cache")
 
 /**
- * Jetpack DataStore offline cache persisting selected city and full live WeatherScenario
- * (forecast + 3-model comparison + CAMS + Marine + 3-chip AI brief) per Libyan city.
+ * Jetpack DataStore offline store persisting:
+ * - Full user settings (units, ordered saved cities, default city, WorkManager alerts, Reduced Motion, AI Worker URL)
+ * - Selected active city
+ * - Full serialized WeatherScenario per city for instant offline startup & Glance widgets
  */
 class MihwarCacheStore(private val context: Context) {
 
     private val selectedCityKey = stringPreferencesKey("selected_city_id")
+    private val defaultCityKey = stringPreferencesKey("default_city_id")
+    private val savedCitiesKey = stringPreferencesKey("saved_cities_csv")
+    private val tempUnitKey = stringPreferencesKey("temp_unit")
+    private val windUnitKey = stringPreferencesKey("wind_unit")
+    private val alertRainKey = booleanPreferencesKey("alert_heavy_rain")
+    private val alertFrostKey = booleanPreferencesKey("alert_snow_frost")
+    private val alertDustKey = booleanPreferencesKey("alert_dust_ghibli")
+    private val alertWindKey = booleanPreferencesKey("alert_strong_wind")
+    private val alertDailyKey = booleanPreferencesKey("alert_daily_brief")
+    private val reducedMotionKey = booleanPreferencesKey("reduced_motion")
+    private val aiBriefEnabledKey = booleanPreferencesKey("ai_brief_enabled")
+    private val workerUrlKey = stringPreferencesKey("cloudflare_worker_url")
 
     private fun cityCacheKey(cityId: String) = stringPreferencesKey("cache_scenario_$cityId")
 
+    val settingsFlow: Flow<MihwarSettings> = context.mihwarDataStore.data.map { prefs ->
+        val defaultSaved = listOf("shahat", "al_bayda", "susa", "benghazi", "tripoli")
+        val savedCsv = prefs[savedCitiesKey]
+        val savedList = if (savedCsv.isNullOrBlank()) {
+            defaultSaved
+        } else {
+            savedCsv.split(',').filter { it.isNotBlank() }.distinct().ifEmpty { defaultSaved }
+        }
+        val defCity = prefs[defaultCityKey] ?: savedList.firstOrNull() ?: LibyanCities.defaultCity.id
+        MihwarSettings(
+            tempUnit = runCatching { TempUnit.valueOf(prefs[tempUnitKey] ?: "") }.getOrDefault(TempUnit.CELSIUS),
+            windUnit = runCatching { WindUnit.valueOf(prefs[windUnitKey] ?: "") }.getOrDefault(WindUnit.KMH),
+            savedCityIds = savedList,
+            defaultCityId = defCity,
+            alertHeavyRain = prefs[alertRainKey] ?: true,
+            alertSnowFrost = prefs[alertFrostKey] ?: true,
+            alertDustGhibli = prefs[alertDustKey] ?: true,
+            alertStrongWind = prefs[alertWindKey] ?: true,
+            alertDailyBrief = prefs[alertDailyKey] ?: false,
+            reducedMotion = prefs[reducedMotionKey] ?: false,
+            aiBriefEnabled = prefs[aiBriefEnabledKey] ?: true,
+            cloudflareWorkerUrl = prefs[workerUrlKey] ?: ""
+        )
+    }
+
+    suspend fun getSettings(): MihwarSettings = settingsFlow.first()
+
+    suspend fun updateSettings(transform: (MihwarSettings) -> MihwarSettings): MihwarSettings {
+        val next = transform(getSettings())
+        context.mihwarDataStore.edit { prefs ->
+            prefs[tempUnitKey] = next.tempUnit.name
+            prefs[windUnitKey] = next.windUnit.name
+            prefs[savedCitiesKey] = next.savedCityIds.distinct().joinToString(",")
+            prefs[defaultCityKey] = next.defaultCityId
+            prefs[alertRainKey] = next.alertHeavyRain
+            prefs[alertFrostKey] = next.alertSnowFrost
+            prefs[alertDustKey] = next.alertDustGhibli
+            prefs[alertWindKey] = next.alertStrongWind
+            prefs[alertDailyKey] = next.alertDailyBrief
+            prefs[reducedMotionKey] = next.reducedMotion
+            prefs[aiBriefEnabledKey] = next.aiBriefEnabled
+            prefs[workerUrlKey] = next.cloudflareWorkerUrl.trim()
+        }
+        return next
+    }
+
     suspend fun getSelectedCityId(): String =
-        context.mihwarDataStore.data.map { it[selectedCityKey] ?: LibyanCities.defaultCity.id }.first()
+        context.mihwarDataStore.data.map {
+            it[selectedCityKey] ?: it[defaultCityKey] ?: LibyanCities.defaultCity.id
+        }.first()
 
     suspend fun saveSelectedCityId(cityId: String) {
         context.mihwarDataStore.edit { it[selectedCityKey] = cityId }
@@ -69,6 +136,7 @@ object ScenarioJsonCodec {
         o.put("sunsetTime", s.sunsetTime)
         o.put("moonPhaseAr", s.moonPhaseAr)
         o.put("fetchedAtEpochMs", s.fetchedAtEpochMs)
+        o.put("isAiFromWorker", s.isAiFromWorker)
 
         val briefsObj = JSONObject()
         s.aiBriefs.forEach { (topic, b) ->
@@ -132,9 +200,11 @@ object ScenarioJsonCodec {
                     .put("modelNameAr", m.modelNameAr)
                     .put("modelCode", m.modelCode)
                     .put("tempC", m.tempC)
+                    .put("feelsLikeC", m.feelsLikeC)
                     .put("precipProbPct", m.precipProbPct)
                     .put("precipMm", m.precipMm)
                     .put("snowCm", m.snowCm)
+                    .put("windSpeedKmh", m.windSpeedKmh)
                     .put("windGustKmh", m.windGustKmh)
                     .put("available", m.available)
             )
@@ -214,13 +284,16 @@ object ScenarioJsonCodec {
         val mArr = o.getJSONArray("models")
         val models = (0 until mArr.length()).map { i ->
             val m = mArr.getJSONObject(i)
+            val t = m.getInt("tempC")
             ModelSnapshot(
                 modelNameAr = m.getString("modelNameAr"),
                 modelCode = m.getString("modelCode"),
-                tempC = m.getInt("tempC"),
+                tempC = t,
+                feelsLikeC = m.optInt("feelsLikeC", t),
                 precipProbPct = m.optInt("precipProbPct", 0),
                 precipMm = m.getDouble("precipMm"),
                 snowCm = m.getDouble("snowCm"),
+                windSpeedKmh = m.optInt("windSpeedKmh", 12),
                 windGustKmh = m.getInt("windGustKmh"),
                 available = m.optBoolean("available", true)
             )
@@ -255,7 +328,8 @@ object ScenarioJsonCodec {
             models = models,
             hourlyPrecipBars = bars,
             fetchedAtEpochMs = o.optLong("fetchedAtEpochMs", 0L),
-            isFromCache = true
+            isFromCache = true,
+            isAiFromWorker = o.optBoolean("isAiFromWorker", false)
         )
     }.getOrNull()
 }

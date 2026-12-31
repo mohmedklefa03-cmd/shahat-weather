@@ -29,7 +29,6 @@ android {
         versionName = "1.0.0"
 
         // Universal APK supporting BOTH 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) Android devices
-        // to prevent "App not installed" across Android 8–15 phones.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -116,6 +115,9 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.glance:glance-appwidget:1.1.0")
+    implementation("org.maplibre.gl:android-sdk:11.5.2")
     implementation("com.google.android.material:material:1.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

@@ -5,6 +5,7 @@
     <!-- Privacy-first: NO background location, NO forced GPS permission -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".MihwarApp"
@@ -22,12 +23,26 @@
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Mihwar"
+            android:windowSoftInputMode="adjustResize"
             tools:ignore="LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Jetpack Glance Compact Home Screen Weather Widget -->
+        <receiver
+            android:name=".widget.MihwarGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_mihwar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mihwar_widget_info" />
+        </receiver>
 
     </application>
 </manifest>

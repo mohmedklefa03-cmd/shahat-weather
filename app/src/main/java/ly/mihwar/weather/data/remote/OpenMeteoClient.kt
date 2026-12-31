@@ -297,11 +297,13 @@ object OpenMeteoClient {
         startIdx: Int
     ): ModelSnapshot {
         if (root == null) {
-            return ModelSnapshot(nameAr, code, 0, 0, 0.0, 0.0, 0, available = false)
+            return ModelSnapshot(nameAr, code, 0, available = false)
         }
         val hourly = root.optJSONObject("hourly")
         val daily = root.optJSONObject("daily")
         val temp = (hourly?.optDoubleAt("temperature_2m", startIdx) ?: 15.0).roundToInt()
+        val feels = (hourly?.optDoubleAt("apparent_temperature", startIdx) ?: temp.toDouble()).roundToInt()
+        val wind = (hourly?.optDoubleAt("wind_speed_10m", startIdx) ?: 12.0).roundToInt()
         val prob = (hourly?.optDoubleAt("precipitation_probability", startIdx)
             ?: daily?.optDoubleAt("precipitation_probability_max", 0)
             ?: 0.0).roundToInt().coerceIn(0, 100)
@@ -309,7 +311,7 @@ object OpenMeteoClient {
         // 24h precipitation & snowfall totals from hourly slice (fallback to daily sum)
         var rain24 = 0.0
         var snow24 = 0.0
-        var peakGust = 0.0
+        var peakGust = (hourly?.optDoubleAt("wind_gusts_10m", startIdx) ?: (wind * 1.3))
         if (hourly != null) {
             for (i in startIdx until (startIdx + 24)) {
                 rain24 += (hourly.optDoubleAt("precipitation", i) ?: 0.0)
@@ -325,9 +327,11 @@ object OpenMeteoClient {
             modelNameAr = nameAr,
             modelCode = code,
             tempC = temp,
+            feelsLikeC = feels,
             precipProbPct = prob,
             precipMm = round1(rain24),
             snowCm = round1(snow24),
+            windSpeedKmh = wind,
             windGustKmh = peakGust.roundToInt(),
             available = true
         )

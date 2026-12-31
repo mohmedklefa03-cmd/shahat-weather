@@ -1,0 +1,12 @@
+name = "mihwar-ai-brief"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["0 */3 * * *"]
+
+# Create a free KV namespace with: wrangler kv namespace create MIHWAR_BRIEFS
+# Then paste the generated id below:
+[[kv_namespaces]]
+binding = "MIHWAR_BRIEFS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

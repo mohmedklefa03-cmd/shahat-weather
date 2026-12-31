@@ -1,11 +1,57 @@
 package ly.mihwar.weather.data.model
 
+import kotlin.math.roundToInt
+
 enum class WeatherMood(val arabicLabel: String) {
     SNOW_FROST("ثلج وصقيع"),
     RAIN_STORM("أمطار وعواصف"),
     FOG_MIST("ضباب الجبل"),
     DUST_GHIBLI("قبلي وغبار"),
     CLEAR_SUNNY("صحو مشمس")
+}
+
+enum class TempUnit(val symbol: String, val labelAr: String) {
+    CELSIUS("°C", "مئوية (°C)"),
+    FAHRENHEIT("°F", "فهرنهايت (°F)")
+}
+
+enum class WindUnit(val symbolAr: String, val labelAr: String) {
+    KMH("كم/س", "كم/ساعة"),
+    KNOTS("عقدة", "عقدة بحرية")
+}
+
+object UnitFormatter {
+    fun convertTemp(tempC: Int, unit: TempUnit): Int = when (unit) {
+        TempUnit.CELSIUS -> tempC
+        TempUnit.FAHRENHEIT -> (tempC * 9.0 / 5.0 + 32.0).roundToInt()
+    }
+
+    fun formatTemp(tempC: Int, unit: TempUnit): String = "${convertTemp(tempC, unit)}°"
+
+    fun convertWind(kmh: Int, unit: WindUnit): Int = when (unit) {
+        WindUnit.KMH -> kmh
+        WindUnit.KNOTS -> (kmh * 0.539957).roundToInt()
+    }
+
+    fun formatWind(kmh: Int, unit: WindUnit): String = "${convertWind(kmh, unit)} ${unit.symbolAr}"
+}
+
+data class MihwarSettings(
+    val tempUnit: TempUnit = TempUnit.CELSIUS,
+    val windUnit: WindUnit = WindUnit.KMH,
+    val savedCityIds: List<String> = listOf("shahat", "al_bayda", "susa", "benghazi", "tripoli"),
+    val defaultCityId: String = "shahat",
+    val alertHeavyRain: Boolean = true,
+    val alertSnowFrost: Boolean = true,
+    val alertDustGhibli: Boolean = true,
+    val alertStrongWind: Boolean = true,
+    val alertDailyBrief: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val aiBriefEnabled: Boolean = true,
+    val cloudflareWorkerUrl: String = ""
+) {
+    val anyAlertEnabled: Boolean
+        get() = alertHeavyRain || alertSnowFrost || alertDustGhibli || alertStrongWind || alertDailyBrief
 }
 
 enum class AiBriefTopic(val chipLabelAr: String) {
@@ -43,7 +89,7 @@ data class LibyanCity(
         get() = if (latitude >= 30.0) "icon_eu" else "icon_global"
 
     val preferredIconLabelAr: String
-        get() = if (latitude >= 30.0) "ICON-EU (6.5 كم)" else "ICON-Global"
+        get() = if (latitude >= 30.0) "ICON-EU" else "ICON"
 }
 
 data class HourlyWeatherPoint(
@@ -77,10 +123,12 @@ data class ModelSnapshot(
     val modelNameAr: String,
     val modelCode: String,
     val tempC: Int,
-    val precipProbPct: Int,
-    val precipMm: Double,
-    val snowCm: Double,
-    val windGustKmh: Int,
+    val feelsLikeC: Int = tempC,
+    val precipProbPct: Int = 0,
+    val precipMm: Double = 0.0,
+    val snowCm: Double = 0.0,
+    val windSpeedKmh: Int = 12,
+    val windGustKmh: Int = 18,
     val available: Boolean = true
 )
 
@@ -113,7 +161,8 @@ data class WeatherScenario(
     val models: List<ModelSnapshot>,
     val hourlyPrecipBars: List<HourlyPrecipBar> = emptyList(),
     val fetchedAtEpochMs: Long = 0L,
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val isAiFromWorker: Boolean = false
 ) {
     fun briefFor(topic: AiBriefTopic): ContextualAiBrief =
         aiBriefs[topic] ?: aiBriefs.values.first()
