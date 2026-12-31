@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle sound waves -->
+    <path
+        android:pathData="M38,38 C45,30 63,30 70,38"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M44,44 C49,38.5 59,38.5 64,44"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Dawn light dot -->
+    <path
+        android:pathData="M54,48 A4.8,4.8 0 1,1 53.99,48 Z"
+        android:fillColor="#FFFFFF" />
+    <!-- Crescent forming Arabic noon (ن) bowl -->
+    <path
+        android:pathData="M31,58 C34,76 74,76 77,58 C69,68.5 39,68.5 31,58 Z"
+        android:fillColor="#FFFFFF" />
+</vector>
