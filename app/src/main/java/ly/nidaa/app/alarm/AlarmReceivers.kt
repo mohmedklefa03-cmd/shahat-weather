@@ -39,26 +39,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                             context, channelId, NotificationHelper.NOTIF_ID_ADHAN, title, body
                         )
                     }
-
-                // Auto silent mode during prayer window (only for fard Adhan)
-                if (kind == AlarmScheduler.KIND_ADHAN) {
-                    val prefs = NidaaPreferences(context)
-                    val settings = prefs.getCurrentSettings()
-                    if (settings.autoSilentEnabled) {
-                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        if (nm.isNotificationPolicyAccessGranted) {
-                            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                            prefs.savePreviousRingerMode(am.ringerMode)
-                            runCatching { am.ringerMode = AudioManager.RINGER_MODE_SILENT }
-                            AlarmScheduler.scheduleAutoSilentRestore(
-                                context,
-                                settings.autoSilentDurationMinutes
-                            )
-                        }
-                    }
-                }
             }
-            AlarmScheduler.KIND_PRE_REMINDER -> {
+            AlarmScheduler.KIND_AUTO_SILENT_START -> {
+                activateAutoSilentSafely(context)
+            }
+            AlarmScheduler.KIND_PRE_REMINDER,
+            AlarmScheduler.KIND_FRIDAY_EARLY -> {
                 NotificationHelper.showSimpleNotification(
                     context, NotificationHelper.CH_REMINDERS,
                     NotificationHelper.NOTIF_ID_REMINDER_BASE + 1, title, body
@@ -66,7 +52,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
             AlarmScheduler.KIND_IQAMA -> {
                 NotificationHelper.showSimpleNotification(
-                    context, NotificationHelper.CH_IQAMA,
+                    context, channelId,
                     NotificationHelper.NOTIF_ID_REMINDER_BASE + 2, title, body
                 )
             }
@@ -78,9 +64,40 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        // Keep future alarms + widgets + live notification fresh
+        // Continuously reschedule today + tomorrow alarms and refresh widgets/ongoing notification
         AlarmScheduler.rescheduleAll(context)
         WidgetUpdater.updateAll(context)
+    }
+
+    /**
+     * Activates DND Silent Mode for the configured duration (5..45 min, default 15 min)
+     * while preserving the user's previous ringer mode.
+     * IMPORTANT: If the phone is ALREADY silent before prayer, it will NOT be restored to Normal later.
+     */
+    private fun activateAutoSilentSafely(context: Context) {
+        val prefs = NidaaPreferences(context)
+        val settings = prefs.getCurrentSettings()
+        if (!settings.autoSilentEnabled) return
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!nm.isNotificationPolicyAccessGranted) return
+
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val currentMode = am.ringerMode
+
+        if (currentMode == AudioManager.RINGER_MODE_SILENT) {
+            // Already silent before prayer -> record calm badge window only, do NOT restore to normal
+            val until = System.currentTimeMillis() + settings.autoSilentDurationMinutes.coerceIn(5, 45) * 60_000L
+            prefs.saveAutoSilentSession(AudioManager.RINGER_MODE_SILENT, until)
+            return
+        }
+
+        val restoreAtMs = AlarmScheduler.scheduleAutoSilentRestore(
+            context,
+            settings.autoSilentDurationMinutes
+        )
+        prefs.saveAutoSilentSession(currentMode, restoreAtMs)
+        runCatching { am.ringerMode = AudioManager.RINGER_MODE_SILENT }
     }
 
     companion object {
@@ -110,6 +127,8 @@ class AutoSilentRestoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = NidaaPreferences(context)
         val previous = prefs.consumePreviousRingerMode() ?: return
+        if (previous == AudioManager.RINGER_MODE_SILENT) return
+
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.isNotificationPolicyAccessGranted) {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager

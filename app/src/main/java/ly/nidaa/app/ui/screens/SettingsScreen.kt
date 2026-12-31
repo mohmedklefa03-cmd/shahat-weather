@@ -1,7 +1,9 @@
 package ly.nidaa.app.ui.screens
 
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -14,14 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocationOn
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -51,9 +55,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import ly.nidaa.app.R
 import ly.nidaa.app.alarm.SystemGuardHelper
 import ly.nidaa.app.data.model.AppSettings
+import ly.nidaa.app.data.model.AutoSilentTrigger
+import ly.nidaa.app.data.model.IqamaAlertMode
 import ly.nidaa.app.data.model.LibyanCity
 import ly.nidaa.app.data.model.Prayer
 import ly.nidaa.app.data.model.PrayerAlertConfig
@@ -66,22 +75,33 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(
+fun SettingsSection(
     city: LibyanCity,
     settings: AppSettings,
     onOpenCityPicker: () -> Unit,
     onRequestGpsDetect: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    contentPadding: PaddingValues
+    onExportBackupJson: () -> String,
+    onImportBackupJson: (String) -> Boolean,
+    bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
-    val guardStatus = remember(settings) { SystemGuardHelper.checkStatus(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var guardStatus by remember { mutableStateOf(SystemGuardHelper.checkStatus(context)) }
     var expandedPrayer by remember { mutableStateOf<Prayer?>(null) }
-    var pendingAudioTarget by remember { mutableStateOf<String?>(null) } // "FIRST_FAJR" or Prayer.name
+    var pendingAudioTarget by remember { mutableStateOf<String?>(null) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
-    DisposableEffect(Unit) {
+    // Automatically re-check Precision Guard permissions when user returns from Android Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                guardStatus = SystemGuardHelper.checkStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             runCatching { previewPlayer?.release() }
         }
     }
@@ -96,6 +116,11 @@ fun SettingsScreen(
             PrayerSoundType.CUSTOM_URI -> {
                 if (customUri.isNullOrBlank()) return
                 runCatching { MediaPlayer.create(context, Uri.parse(customUri)) }.getOrNull()
+            }
+            PrayerSoundType.SYSTEM_ALARM -> {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                runCatching { MediaPlayer.create(context, uri) }.getOrNull()
             }
             PrayerSoundType.FAJR_FIRST_SOFT -> MediaPlayer.create(context, R.raw.adhan_fajr_first)
             PrayerSoundType.TAKBIR -> MediaPlayer.create(context, R.raw.takbir_tone)
@@ -145,29 +170,50 @@ fun SettingsScreen(
         pendingAudioTarget = null
     }
 
+    // Local JSON Backup Export (SAF CreateDocument)
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val json = onExportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (ok) "تم حفظ النسخة الاحتياطية بنجاح" else "تعذّر حفظ الملف",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    // Local JSON Backup Import (SAF OpenDocument)
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                } ?: return@runCatching false
+                onImportBackupJson(json)
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (ok) "تمت استعادة الإعدادات والمفضلة بنجاح" else "ملف النسخة الاحتياطية غير صالح",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 32.dp,
-            start = 16.dp,
-            end = 16.dp
-        ),
+        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Text(
-                text = "الإعدادات",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "تحكم كامل بدون إنترنت",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
         // City & GPS
         item {
             GlassCard(highlighted = true) {
@@ -264,7 +310,7 @@ fun SettingsScreen(
 
         // First Adhan for Fajr independent section
         item {
-            GlassCard {
+            GlassCard(accentBorderColor = NidaaColors.FajrFirstTurquoise.copy(alpha = 0.5f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -275,10 +321,10 @@ fun SettingsScreen(
                             Text(
                                 text = "الأذان الأول للفجر (مستقل)",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = NidaaColors.FajrFirstTurquoise
                             )
                             Text(
-                                text = "قناة إشعار وصوت مستقلان عن الأذان الثاني",
+                                text = "يُحسب نسبياً من الفجر المعدّل يدوياً بقناة وصوت مستقلين",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -342,10 +388,45 @@ fun SettingsScreen(
             }
         }
 
+        // Friday dedicated settings
+        item {
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "إعدادات يوم الجمعة",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "تذكير مبكر مخصص لصلاة الجمعة:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0, 30, 45, 60, 90).forEach { mins ->
+                            PillBadge(
+                                text = if (mins == 0) "إيقاف" else "قبل $mins د",
+                                active = settings.fridayEarlyReminderMinutes == mins,
+                                onClick = { onUpdateSettings { it.copy(fridayEarlyReminderMinutes = mins) } }
+                            )
+                        }
+                    }
+                    SwitchRow(
+                        title = "إبقاء الجمعة بدون إقامة",
+                        subtitle = "عرض موعد الأذان والخطبة فقط بدون عدّاد أو منبه إقامة",
+                        checked = settings.skipFridayIqama,
+                        onCheckedChange = { on -> onUpdateSettings { it.copy(skipFridayIqama = on) } }
+                    )
+                }
+            }
+        }
+
         // Per-Prayer Alert, Sound, Custom MP3, Pre-Adhan Reminder, Iqama, & Manual Offset
         item {
             Text(
-                text = "تخصيص التنبيه والتعديل اليدوي لكل صلاة",
+                text = "تخصيص الأذان، الإقامة، والتعديل اليدوي لكل صلاة",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -375,51 +456,72 @@ fun SettingsScreen(
             }
         }
 
-        // Auto Silent & Smart Assistant Controls
+        // Auto Silent (DND) & Smart Assistant Controls
         item {
             GlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "أدوات الصلاة ومساعد الأذان الذكي",
+                        text = "الوضع الصامت التلقائي وأدوات الصلاة",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     SwitchRow(
                         title = "الوضع الصامت التلقائي وقت الصلاة",
-                        subtitle = "يعود للوضع السابق بعد ${settings.autoSilentDurationMinutes} دقيقة",
+                        subtitle = "لمدة ${settings.autoSilentDurationMinutes} دقيقة مع حفظ حالة الصوت السابقة",
                         checked = settings.autoSilentEnabled,
-                        onCheckedChange = { on -> onUpdateSettings { it.copy(autoSilentEnabled = on) } }
+                        onCheckedChange = { on ->
+                            onUpdateSettings { it.copy(autoSilentEnabled = on) }
+                            if (on && !guardStatus.dndAccessGranted) {
+                                SystemGuardHelper.openDndPolicySettings(context)
+                            }
+                        }
                     )
                     if (settings.autoSilentEnabled) {
+                        Text("وقت التفعيل:", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AutoSilentTrigger.entries.forEach { trig ->
+                                PillBadge(
+                                    text = trig.arabicName,
+                                    active = settings.autoSilentTrigger == trig,
+                                    onClick = { onUpdateSettings { it.copy(autoSilentTrigger = trig) } }
+                                )
+                            }
+                        }
+                        Text(
+                            text = "المدة: ${settings.autoSilentDurationMinutes} دقيقة (5–45 د) — إذا كان الهاتف صامتاً أصلاً لا يُعاد للعام",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Slider(
                             value = settings.autoSilentDurationMinutes.toFloat(),
                             onValueChange = { v ->
-                                onUpdateSettings { it.copy(autoSilentDurationMinutes = v.roundToInt().coerceIn(5, 60)) }
+                                onUpdateSettings { it.copy(autoSilentDurationMinutes = v.roundToInt().coerceIn(5, 45)) }
                             },
-                            valueRange = 5f..60f
+                            valueRange = 5f..45f,
+                            steps = 39
                         )
                     }
                     SwitchRow(
-                        title = "كتم الأذان بقلب الهاتف",
-                        subtitle = "اقلب الهاتف على وجهه لإيقاف الصوت فوراً",
+                        title = "كتم الأذان بقلب الهاتف (Flip to Mute)",
+                        subtitle = "يعمل مستشعر التسارع أثناء رنين الأذان فقط لتوفير البطارية",
                         checked = settings.flipToMuteEnabled,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(flipToMuteEnabled = on) } }
                     )
                     SwitchRow(
-                        title = "كشف المكالمة الهاتفية",
-                        subtitle = "تحويل الأذان إلى اهتزاز خفيف أثناء المكالمة",
+                        title = "كشف المكالمة الهاتفية بدون صلاحيات حساسة",
+                        subtitle = "تحويل الأذان إلى اهتزاز خفيف أثناء المكالمة عبر AudioManager",
                         checked = settings.smartCallQuietEnabled,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(smartCallQuietEnabled = on) } }
                     )
                     SwitchRow(
                         title = "الإشعار الدائم في شريط الإشعارات",
-                        subtitle = "عرض الصلاة القادمة ومواقيت اليوم",
+                        subtitle = "عرض الصلاة القادمة أو الإقامة ومواقيت اليوم",
                         checked = settings.ongoingNotificationEnabled,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(ongoingNotificationEnabled = on) } }
                     )
                     SwitchRow(
-                        title = "التحديثات الحيّة (Android 16/17+)",
-                        subtitle = "خط زمني مباشر في شريط الحالة وشاشة القفل",
+                        title = "شريط التقدم المباشر في الإشعار",
+                        subtitle = "توافق آمن مع NotificationCompat",
                         checked = settings.liveUpdatesEnabled,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(liveUpdatesEnabled = on) } }
                     )
@@ -432,7 +534,7 @@ fun SettingsScreen(
             GlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "المظهر والتقويم",
+                        text = "المظهر والتنسيق",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -446,23 +548,66 @@ fun SettingsScreen(
                         }
                     }
                     SwitchRow(
-                        title = "الألوان الديناميكية (Material You)",
-                        subtitle = "استلهام الألوان من خلفية الهاتف",
-                        checked = settings.dynamicColorEnabled,
-                        onCheckedChange = { on -> onUpdateSettings { it.copy(dynamicColorEnabled = on) } }
-                    )
-                    SwitchRow(
                         title = "نظام 24 ساعة",
                         subtitle = if (settings.use24HourFormat) "مثال: 18:10" else "مثال: 06:10 م",
                         checked = settings.use24HourFormat,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(use24HourFormat = on) } }
                     )
                     SwitchRow(
-                        title = "الأرقام الهندية (١٢٣)",
-                        subtitle = "استخدام الأرقام العربية الشرقية في المواقيت",
+                        title = "الأرقام العربية الشرقية (١٢٣)",
+                        subtitle = "تبديل شكل الأرقام في المواقيت والعدّاد",
                         checked = settings.useArabicDigits,
                         onCheckedChange = { on -> onUpdateSettings { it.copy(useArabicDigits = on) } }
                     )
+                }
+            }
+        }
+
+        // Local Offline JSON Backup & Restore
+        item {
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Backup,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "النسخ الاحتياطي والاستعادة (JSON)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "تصدير واستيراد الإعدادات، التعديلات اليدوية، الإقامة، المفضلة، والفوائت محلياً بدون إنترنت",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { exportLauncher.launch("nidaa_libya_backup.json") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("تصدير")
+                        }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("استعادة")
+                        }
+                    }
                 }
             }
         }
@@ -471,7 +616,7 @@ fun SettingsScreen(
         item {
             GlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("نداء — الإصدار 1.0", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("نداء — الإصدار 1.0.0", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(
                         text = "حصري لدولة ليبيا • يعمل 100% أوفلاين بدون إنترنت أو إعلانات أو تتبع.\n" +
                             "المعايير الفلكية: Africa/Tripoli (UTC+2 ثابت)، الفجر 19.5°، العشاء 17.5°، العصر (مذهب الجمهور).",
@@ -557,11 +702,11 @@ private fun PerPrayerConfigCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(prayer.arabicName, style = MaterialTheme.typography.titleMedium)
                     val offsetTxt = if (cfg.manualOffsetMinutes == 0) "" else " • تعديل ${if (cfg.manualOffsetMinutes > 0) "+" else ""}${cfg.manualOffsetMinutes} د"
                     Text(
-                        text = "${cfg.soundType.arabicName}$offsetTxt",
+                        text = "${cfg.soundType.arabicName} • الإقامة ${cfg.iqamaMinutes} د$offsetTxt",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -581,7 +726,7 @@ private fun PerPrayerConfigCard(
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("صوت التنبيه:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("صوت الأذان:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -618,7 +763,7 @@ private fun PerPrayerConfigCard(
                             }) { Icon(Icons.Rounded.Remove, contentDescription = null) }
                             Text(
                                 text = "${if (cfg.manualOffsetMinutes > 0) "+" else ""}${cfg.manualOffsetMinutes}",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold
                             )
                             IconButton(onClick = {
@@ -639,28 +784,42 @@ private fun PerPrayerConfigCard(
                         }
                     }
 
-                    // Iqama Alarm
+                    // Independent Iqamah Configuration (5..45 min + Alert Mode)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("مدة الانتظار للإقامة (5–45 د)", style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                onUpdateConfig { it.copy(iqamaMinutes = (it.iqamaMinutes - 1).coerceIn(5, 45)) }
+                            }) { Icon(Icons.Rounded.Remove, contentDescription = null) }
+                            Text(
+                                text = "${cfg.iqamaMinutes} د",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(onClick = {
+                                onUpdateConfig { it.copy(iqamaMinutes = (it.iqamaMinutes + 1).coerceIn(5, 45)) }
+                            }) { Icon(Icons.Rounded.Add, contentDescription = null) }
+                        }
+                    }
                     SwitchRow(
-                        title = "منبه الإقامة",
-                        subtitle = "بعد الأذان بـ ${cfg.iqamaMinutes} دقيقة",
+                        title = "منبه الإقامة (قناة مستقلة)",
+                        subtitle = "تنبيه عند حلول وقت إقامة صلاة ${prayer.arabicName}",
                         checked = cfg.iqamaEnabled,
                         onCheckedChange = { on -> onUpdateConfig { it.copy(iqamaEnabled = on) } }
                     )
                     if (cfg.iqamaEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("مدة الانتظار للإقامة", style = MaterialTheme.typography.bodyMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
-                                    onUpdateConfig { it.copy(iqamaMinutes = (it.iqamaMinutes - 1).coerceIn(5, 45)) }
-                                }) { Icon(Icons.Rounded.Remove, contentDescription = null) }
-                                Text("${cfg.iqamaMinutes} د", style = MaterialTheme.typography.titleMedium)
-                                IconButton(onClick = {
-                                    onUpdateConfig { it.copy(iqamaMinutes = (it.iqamaMinutes + 1).coerceIn(5, 45)) }
-                                }) { Icon(Icons.Rounded.Add, contentDescription = null) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            IqamaAlertMode.entries.forEach { mode ->
+                                PillBadge(
+                                    text = mode.arabicName,
+                                    active = cfg.iqamaAlertMode == mode,
+                                    onClick = { onUpdateConfig { it.copy(iqamaAlertMode = mode) } }
+                                )
                             }
                         }
                     }

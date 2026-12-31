@@ -1,15 +1,20 @@
 package ly.nidaa.app.engine
 
+import ly.nidaa.app.data.model.ActiveIqamaState
 import ly.nidaa.app.data.model.AppSettings
 import ly.nidaa.app.data.model.DayPrayerTimes
+import ly.nidaa.app.data.model.HijriDate
 import ly.nidaa.app.data.model.LibyanCity
 import ly.nidaa.app.data.model.NextPrayerState
 import ly.nidaa.app.data.model.Prayer
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
@@ -81,6 +86,7 @@ object PrayerTimeCalculator {
         val isha = toLocalDateTime(date, ishaH)
             .plusMinutes(settings.configFor(Prayer.ISHA).manualOffsetMinutes.toLong())
 
+        // Mandatory: First Fajr Adhan is always computed relative to manually adjusted Fajr
         val firstAdhanOffset = settings.firstFajrOffsetMinutes.coerceIn(5, 60).toLong()
         val fajrFirst = fajr.minusMinutes(firstAdhanOffset)
 
@@ -107,6 +113,35 @@ object PrayerTimeCalculator {
         return (0 until count).map { i -> calculate(first.plusDays(i.toLong()), city, settings) }
     }
 
+    /**
+     * Checks if we are currently inside an active Iqamah window (from Adhan until Iqamah time).
+     * Respects skipFridayIqama on Fridays for Dhuhr/Jumuah.
+     */
+    fun activeIqama(
+        now: LocalDateTime,
+        todayTimes: DayPrayerTimes,
+        settings: AppSettings
+    ): ActiveIqamaState? {
+        for (prayer in Prayer.fivePrayers) {
+            val adhanTime = todayTimes.timeOf(prayer)
+            val iqamaTime = todayTimes.iqamaTimeOf(prayer, settings) ?: continue
+            if (!now.isBefore(adhanTime) && now.isBefore(iqamaTime)) {
+                val totalMs = Duration.between(adhanTime, iqamaTime).toMillis().coerceAtLeast(1L)
+                val elapsedMs = Duration.between(adhanTime, now).toMillis().coerceIn(0L, totalMs)
+                val remainingMs = Duration.between(now, iqamaTime).toMillis().coerceAtLeast(0L)
+                return ActiveIqamaState(
+                    prayer = prayer,
+                    label = prayer.displayNameFor(todayTimes.date),
+                    adhanTime = adhanTime,
+                    iqamaTime = iqamaTime,
+                    remainingMillis = remainingMs,
+                    progressFraction = elapsedMs.toFloat() / totalMs.toFloat()
+                )
+            }
+        }
+        return null
+    }
+
     fun nextPrayer(
         now: LocalDateTime,
         todayTimes: DayPrayerTimes,
@@ -129,7 +164,7 @@ object PrayerTimeCalculator {
                     targetTime = target,
                     previousTime = prev,
                     isTomorrow = false,
-                    label = prayer.arabicName,
+                    label = prayer.displayNameFor(todayTimes.date),
                     remainingMillis = Duration.between(now, target).toMillis().coerceAtLeast(0L),
                     progressFraction = elapsedMs.toFloat() / totalMs.toFloat()
                 )
@@ -145,10 +180,50 @@ object PrayerTimeCalculator {
             targetTime = target,
             previousTime = prev,
             isTomorrow = true,
-            label = "الفجر",
+            label = Prayer.FAJR.displayNameFor(tomorrowTimes.date),
             remainingMillis = Duration.between(now, target).toMillis().coerceAtLeast(0L),
             progressFraction = elapsedMs.toFloat() / totalMs.toFloat()
         )
+    }
+
+    /**
+     * Generates a neatly formatted Arabic text of today's prayer times ready to share via WhatsApp/Telegram.
+     */
+    fun buildShareText(
+        city: LibyanCity,
+        times: DayPrayerTimes,
+        hijri: HijriDate,
+        settings: AppSettings
+    ): String {
+        val gregFmt = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale("ar", "LY"))
+        val fmt24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+        val fmt12 = DateTimeFormatter.ofPattern("hh:mm", Locale.ENGLISH)
+        fun fmt(dt: LocalDateTime): String = if (settings.use24HourFormat) {
+            dt.format(fmt24)
+        } else {
+            val sfx = if (dt.hour < 12) "ص" else "م"
+            "${dt.format(fmt12)} $sfx"
+        }
+
+        val dhuhrLabel = Prayer.DHUHR.displayNameFor(times.date)
+        return buildString {
+            appendLine("🕌 مواقيت الصلاة اليوم — ${city.nameAr} (ليبيا)")
+            appendLine("📅 ${hijri.formatted()} | ${times.date.format(gregFmt)}")
+            appendLine("────────────────────")
+            if (settings.firstFajrEnabled) {
+                appendLine("• الأذان الأول للفجر: ${fmt(times.fajrFirstAdhan)}")
+            }
+            appendLine("• الفجر: ${fmt(times.fajr)}")
+            appendLine("• الشروق: ${fmt(times.sunrise)}")
+            appendLine("• $dhuhrLabel: ${fmt(times.dhuhr)}")
+            appendLine("• العصر: ${fmt(times.asr)}")
+            appendLine("• المغرب: ${fmt(times.maghrib)}")
+            appendLine("• العشاء: ${fmt(times.isha)}")
+            appendLine("────────────────────")
+            appendLine("• منتصف الليل الشرعي: ${fmt(times.islamicMidnight)}")
+            appendLine("• ثلث الليل الأخير: ${fmt(times.lastThirdOfNight)}")
+            append("تطبيق نداء — ليبيا")
+        }
     }
 
     /**
@@ -205,6 +280,11 @@ object PrayerTimeCalculator {
                 val left = Duration.between(now, todayTimes.sunrise).toMinutes()
                 if (left in 1..45) "تبقى $left دقيقة على شروق الشمس وخروج وقت الفجر" else null
             }
+            now.isAfter(todayTimes.dhuhr) && now.isBefore(todayTimes.asr) -> {
+                val left = Duration.between(now, todayTimes.asr).toMinutes()
+                val label = if (today.dayOfWeek == DayOfWeek.FRIDAY) "الجمعة" else "الظهر"
+                if (left in 1..25) "تبقى $left دقيقة على العصر وخروج وقت $label" else null
+            }
             now.isAfter(todayTimes.asr) && now.isBefore(todayTimes.maghrib) -> {
                 val left = Duration.between(now, todayTimes.maghrib).toMinutes()
                 if (left in 1..35) "تبقى $left دقيقة على المغرب — بادر بأداء العصر" else null
@@ -233,14 +313,13 @@ object PrayerTimeCalculator {
     }
 
     fun skyPhase(now: LocalDateTime, times: DayPrayerTimes): SkyPhase {
-        val t = now
         return when {
-            t.isBefore(times.fajrFirstAdhan) -> SkyPhase.NIGHT_STARS
-            t.isBefore(times.sunrise) -> SkyPhase.FAJR_DAWN
-            t.isBefore(times.sunrise.plusMinutes(90)) -> SkyPhase.SUNRISE_GOLD
-            t.isBefore(times.asr.minusMinutes(20)) -> SkyPhase.DHUHR_CLEAR
-            t.isBefore(times.maghrib.minusMinutes(25)) -> SkyPhase.ASR_WARM
-            t.isBefore(times.isha) -> SkyPhase.MAGHRIB_DUSK
+            now.isBefore(times.fajrFirstAdhan) -> SkyPhase.NIGHT_STARS
+            now.isBefore(times.sunrise) -> SkyPhase.FAJR_DAWN
+            now.isBefore(times.sunrise.plusMinutes(90)) -> SkyPhase.SUNRISE_GOLD
+            now.isBefore(times.asr.minusMinutes(20)) -> SkyPhase.DHUHR_CLEAR
+            now.isBefore(times.maghrib.minusMinutes(25)) -> SkyPhase.ASR_WARM
+            now.isBefore(times.isha) -> SkyPhase.MAGHRIB_DUSK
             else -> SkyPhase.NIGHT_STARS
         }
     }
@@ -265,7 +344,11 @@ object PrayerTimeCalculator {
         val e = 23.439 - 0.00000036 * d
         val raHours = Math.toDegrees(atan2(cosDeg(e) * sinDeg(l), cosDeg(l))) / 15.0
         val raNorm = fixHour(raHours)
-        val eqTimeMinutes = (q / 15.0 - raNorm) * 60.0
+        // Properly normalize equation of time across the 0h/24h vernal equinox wraparound
+        var eqHours = q / 15.0 - raNorm
+        if (eqHours > 12.0) eqHours -= 24.0
+        if (eqHours < -12.0) eqHours += 24.0
+        val eqTimeMinutes = eqHours * 60.0
         val decl = asin(sinDeg(e) * sinDeg(l))
         return SunPosition(decl, eqTimeMinutes)
     }

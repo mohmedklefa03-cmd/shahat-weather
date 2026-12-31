@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TextDecrease
+import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,15 +44,21 @@ import ly.nidaa.app.data.model.AdhkarCategory
 import ly.nidaa.app.ui.components.GlassCard
 import ly.nidaa.app.ui.components.PillBadge
 import ly.nidaa.app.ui.theme.NidaaColors
+import kotlin.math.roundToInt
 
 /**
- * Hisn al-Muslim daily Adhkar view with reading progress tracker & favorites.
- * Note: Strictly NO electronic Sebha/Tasbeeh counter — only tap-to-advance reading progress per dhikr.
+ * Full-screen Hisn al-Muslim Daily Adhkar tab with:
+ * - Automatic reading progress per dhikr (strictly NO electronic Sebha/Tasbeeh)
+ * - Favorites list
+ * - Adjustable font size enlargement (0.9x .. 1.6x) for comfortable reading & elders
  */
 @Composable
-fun AdhkarView(
+fun AdhkarScreen(
     favoriteIds: Set<String>,
-    onToggleFavorite: (String) -> Unit
+    fontScale: Float,
+    onToggleFavorite: (String) -> Unit,
+    onChangeFontScale: (Float) -> Unit,
+    contentPadding: PaddingValues
 ) {
     var selectedCategory by remember { mutableStateOf<AdhkarCategory?>(AdhkarCategory.MORNING) }
     var showFavoritesOnly by remember { mutableStateOf(false) }
@@ -63,39 +72,96 @@ fun AdhkarView(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                PillBadge(
-                    text = "المفضلة (${favoriteIds.size})",
-                    active = showFavoritesOnly,
-                    onClick = { showFavoritesOnly = !showFavoritesOnly }
-                )
-            }
-            items(AdhkarCategory.entries) { cat ->
-                PillBadge(
-                    text = cat.arabicName,
-                    active = !showFavoritesOnly && selectedCategory == cat,
-                    onClick = {
-                        showFavoritesOnly = false
-                        selectedCategory = cat
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 104.dp,
+            start = 16.dp,
+            end = 16.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "الأذكار اليومية",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "حصن المسلم — يعمل أوفلاين بالكامل",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Font enlargement controls for comfortable reading / elders
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onChangeFontScale((fontScale - 0.1f).coerceIn(0.9f, 1.6f)) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.TextDecrease,
+                            contentDescription = "تصغير الخط",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                )
+                    Text(
+                        text = "${(fontScale * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    IconButton(onClick = { onChangeFontScale((fontScale + 0.1f).coerceIn(0.9f, 1.6f)) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.TextIncrease,
+                            contentDescription = "تكبير الخط",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    PillBadge(
+                        text = "المفضلة (${favoriteIds.size})",
+                        active = showFavoritesOnly,
+                        onClick = { showFavoritesOnly = !showFavoritesOnly }
+                    )
+                }
+                items(AdhkarCategory.entries) { cat ->
+                    PillBadge(
+                        text = cat.arabicName,
+                        active = !showFavoritesOnly && selectedCategory == cat,
+                        onClick = {
+                            showFavoritesOnly = false
+                            selectedCategory = cat
+                        }
+                    )
+                }
             }
         }
 
         if (items.isEmpty()) {
-            GlassCard {
-                Text(
-                    text = "لا توجد أذكار في المفضلة بعد. اضغط على علامة الحفظ لإضافة أي ذكر.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            item {
+                GlassCard {
+                    Text(
+                        text = "لا توجد أذكار في المفضلة بعد. اضغط على علامة الحفظ لإضافة أي ذكر.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         } else {
-            items.forEach { dhikr ->
+            items(items, key = { it.id }) { dhikr ->
                 val done = progressCounts[dhikr.id] ?: 0
                 val isCompleted = done >= dhikr.targetCount
                 val isFav = dhikr.id in favoriteIds
@@ -138,7 +204,7 @@ fun AdhkarView(
                                     Icon(
                                         imageVector = if (isFav) Icons.Rounded.Bookmark
                                         else Icons.Rounded.BookmarkBorder,
-                                        contentDescription = "حفظ",
+                                        contentDescription = "حفظ في المفضلة",
                                         tint = if (isFav) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -149,14 +215,16 @@ fun AdhkarView(
                         Text(
                             text = dhikr.text,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 17.sp,
-                                lineHeight = 30.sp
+                                fontSize = (17f * fontScale).sp,
+                                lineHeight = (30f * fontScale).sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = dhikr.benefit,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = (13f * fontScale.coerceAtMost(1.25f)).sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 

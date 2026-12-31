@@ -1,5 +1,7 @@
 package ly.nidaa.app.data.model
 
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -30,24 +32,39 @@ enum class Prayer(val arabicName: String, val isFard: Boolean = true) {
     MAGHRIB("المغرب"),
     ISHA("العشاء");
 
+    fun displayNameFor(date: LocalDate): String =
+        if (this == DHUHR && date.dayOfWeek == DayOfWeek.FRIDAY) "الجمعة" else arabicName
+
     companion object {
         val fivePrayers: List<Prayer> = listOf(FAJR, DHUHR, ASR, MAGHRIB, ISHA)
     }
 }
 
 enum class PrayerSoundType(val arabicName: String) {
-    ADHAN_CLASSIC("صوت مؤذن"),
+    ADHAN_CLASSIC("صوت الأذان"),
     FAJR_FIRST_SOFT("نداء الفجر الأول"),
     TAKBIR("تكبير"),
     SOFT_CHIME("نغمة هادئة"),
+    SYSTEM_ALARM("نغمة النظام"),
     VIBRATE_ONLY("اهتزاز فقط"),
     SILENT("صامت"),
     CUSTOM_URI("ملف صوتي من الهاتف")
 }
 
+enum class IqamaAlertMode(val arabicName: String) {
+    SOFT_SOUND("صوت خفيف"),
+    VIBRATE("اهتزاز فقط"),
+    SILENT("صامت")
+}
+
+enum class AutoSilentTrigger(val arabicName: String) {
+    AT_ADHAN("عند الأذان"),
+    AT_IQAMA("عند الإقامة")
+}
+
 enum class ThemeModeOption(val arabicName: String) {
     DARK("الداكن (الزمردي)"),
-    LIGHT("الفاتح"),
+    LIGHT("النهاري"),
     SYSTEM("حسب النظام")
 }
 
@@ -84,6 +101,7 @@ data class PrayerAlertConfig(
     val preAdhanMinutes: Int = 0,
     val iqamaMinutes: Int = 15,
     val iqamaEnabled: Boolean = false,
+    val iqamaAlertMode: IqamaAlertMode = IqamaAlertMode.SOFT_SOUND,
     val manualOffsetMinutes: Int = 0
 )
 
@@ -106,12 +124,34 @@ data class DayPrayerTimes(
         Prayer.ISHA -> isha
     }
 
+    /**
+     * Islamic Midnight (منتصف الليل الشرعي): exact midpoint between Maghrib and next Fajr.
+     */
+    val islamicMidnight: LocalDateTime
+        get() {
+            val nextFajr = fajr.plusDays(1)
+            val nightMinutes = Duration.between(maghrib, nextFajr).toMinutes()
+            return maghrib.plusMinutes(nightMinutes / 2L)
+        }
+
+    /**
+     * Last Third of the Night (ثلث الليل الأخير): Maghrib + 2/3 of the night duration until next Fajr.
+     */
     val lastThirdOfNight: LocalDateTime
         get() {
             val nextFajr = fajr.plusDays(1)
-            val nightMinutes = java.time.Duration.between(maghrib, nextFajr).toMinutes()
+            val nightMinutes = Duration.between(maghrib, nextFajr).toMinutes()
             return maghrib.plusMinutes((nightMinutes * 2L) / 3L)
         }
+
+    fun iqamaTimeOf(prayer: Prayer, settings: AppSettings): LocalDateTime? {
+        if (!prayer.isFard) return null
+        if (prayer == Prayer.DHUHR && date.dayOfWeek == DayOfWeek.FRIDAY && settings.skipFridayIqama) {
+            return null
+        }
+        val offset = settings.configFor(prayer).iqamaMinutes.coerceIn(5, 45).toLong()
+        return timeOf(prayer).plusMinutes(offset)
+    }
 }
 
 data class NextPrayerState(
@@ -120,6 +160,15 @@ data class NextPrayerState(
     val previousTime: LocalDateTime,
     val isTomorrow: Boolean,
     val label: String,
+    val remainingMillis: Long,
+    val progressFraction: Float
+)
+
+data class ActiveIqamaState(
+    val prayer: Prayer,
+    val label: String,
+    val adhanTime: LocalDateTime,
+    val iqamaTime: LocalDateTime,
     val remainingMillis: Long,
     val progressFraction: Float
 )
@@ -162,14 +211,19 @@ enum class PrayerTrackStatus(val arabicName: String) {
 
 data class AppSettings(
     val selectedCityId: String = "tripoli",
+    val favoriteCityIds: Set<String> = emptySet(),
+    val onboardingCompleted: Boolean = false,
     val firstFajrEnabled: Boolean = true,
     val firstFajrOffsetMinutes: Int = 20,
     val firstFajrSoundType: PrayerSoundType = PrayerSoundType.FAJR_FIRST_SOFT,
     val firstFajrCustomUri: String? = null,
     val firstFajrCustomName: String? = null,
     val prayerConfigs: Map<Prayer, PrayerAlertConfig> = defaultPrayerConfigs(),
+    val fridayEarlyReminderMinutes: Int = 60,
+    val skipFridayIqama: Boolean = true,
     val autoSilentEnabled: Boolean = false,
-    val autoSilentDurationMinutes: Int = 20,
+    val autoSilentDurationMinutes: Int = 15,
+    val autoSilentTrigger: AutoSilentTrigger = AutoSilentTrigger.AT_ADHAN,
     val hijriOffsetDays: Int = 0,
     val use24HourFormat: Boolean = true,
     val ongoingNotificationEnabled: Boolean = true,
@@ -183,7 +237,8 @@ data class AppSettings(
         SunnahReminderType.WHITE_DAYS,
         SunnahReminderType.ASHURA_ARAFAH
     ),
-    val useArabicDigits: Boolean = false
+    val useArabicDigits: Boolean = false,
+    val adhkarFontScale: Float = 1.0f
 ) {
     fun configFor(prayer: Prayer): PrayerAlertConfig =
         prayerConfigs[prayer] ?: PrayerAlertConfig()

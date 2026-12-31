@@ -21,9 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -48,7 +51,9 @@ import ly.nidaa.app.ui.components.PillBadge
 @Composable
 fun CityPickerSheet(
     selectedCityId: String,
+    favoriteCityIds: Set<String>,
     onSelectCity: (LibyanCity) -> Unit,
+    onToggleFavoriteCity: (String) -> Unit,
     onRequestGpsDetect: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -56,6 +61,9 @@ fun CityPickerSheet(
     var query by remember { mutableStateOf("") }
     var selectedRegion by remember { mutableStateOf<LibyaRegion?>(null) }
 
+    val favoriteCities = remember(favoriteCityIds) {
+        LibyaCities.all.filter { it.id in favoriteCityIds }
+    }
     val filteredCities = remember(query, selectedRegion) {
         LibyaCities.search(query, selectedRegion)
     }
@@ -68,7 +76,7 @@ fun CityPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.88f)
                 .padding(horizontal = 16.dp)
         ) {
             Row(
@@ -102,12 +110,34 @@ fun CityPickerSheet(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            if (favoriteCities.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "المدن المفضلة (تبديل سريع)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(favoriteCities, key = { "fav_${it.id}" }) { fav ->
+                        PillBadge(
+                            text = "★ ${fav.nameAr}",
+                            active = fav.id == selectedCityId,
+                            onClick = {
+                                onSelectCity(fav)
+                                onDismiss()
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("ابحث بالاسم العربي (مثال: طرابلس، شحات، سبها...)") },
+                placeholder = { Text("ابحث بالاسم العربي (طرابلس، بنغازي، شحات، سبها...)") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
@@ -142,6 +172,7 @@ fun CityPickerSheet(
             ) {
                 items(filteredCities, key = { it.id }) { city ->
                     val isSelected = city.id == selectedCityId
+                    val isFav = city.id in favoriteCityIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -154,11 +185,11 @@ fun CityPickerSheet(
                                 onSelectCity(city)
                                 onDismiss()
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = city.nameAr,
                                 style = MaterialTheme.typography.titleMedium,
@@ -171,12 +202,23 @@ fun CityPickerSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onToggleFavoriteCity(city.id) }) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = "تفضيل ${city.nameAr}",
+                                    tint = if (isFav) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
                         }
                     }
                 }

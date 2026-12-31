@@ -5,14 +5,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,59 +25,74 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ly.nidaa.app.R
 import ly.nidaa.app.data.model.AppSettings
 import ly.nidaa.app.ui.theme.NidaaColors
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Official geometric Vector Brand Mark (uses the exact Adaptive Icon background + foreground vectors).
+ */
+@Composable
+fun NidaaGeometricLogo(
+    size: Dp = 42.dp,
+    cornerRadius: Dp = 13.dp,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .border(1.dp, NidaaColors.Gold.copy(alpha = 0.35f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize()
+        )
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+            contentDescription = "شعار نداء",
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 22.dp,
     highlighted: Boolean = false,
+    accentBorderColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val bgBrush = if (isDark) {
-        if (highlighted) {
-            Brush.linearGradient(
-                listOf(Color(0xCC18463D), Color(0xBF0F302A))
-            )
-        } else {
-            Brush.linearGradient(
-                listOf(Color(0xA610332D), Color(0x990B2521))
-            )
-        }
+    val bgColor = if (isDark) {
+        if (highlighted) Color(0xEB132E29) else Color(0xDE0E2420)
     } else {
-        if (highlighted) {
-            Brush.linearGradient(
-                listOf(Color(0xF5FFF8E9), Color(0xF0FFFFFF))
-            )
-        } else {
-            Brush.linearGradient(
-                listOf(Color(0xEFFFFFFF), Color(0xE6F6F9F8))
-            )
-        }
+        if (highlighted) Color(0xFAFFFDF7) else Color(0xF5FFFFFF)
     }
-    val borderColor = if (highlighted) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    } else if (isDark) {
-        Color(0x28E7C278)
-    } else {
-        Color(0x1E0B2521)
+    val borderColor = when {
+        accentBorderColor != null -> accentBorderColor
+        highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        isDark -> NidaaColors.DarkBorder // #FFFFFF 10%
+        else -> NidaaColors.LightBorder // #E2E5E2
     }
 
     val clickableMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -84,7 +101,7 @@ fun GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bgBrush)
+            .background(bgColor)
             .border(BorderStroke(1.dp, borderColor), shape)
             .then(clickableMod)
             .padding(contentPadding),
@@ -92,56 +109,80 @@ fun GlassCard(
     )
 }
 
+/**
+ * Thin luminous timeline progress bar for the Hero Focus card (Prayer / Iqamah progress).
+ */
 @Composable
-fun CountdownProgressRing(
+fun LuminousTimelineBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 156.dp,
-    strokeWidth: Dp = 9.dp,
-    content: @Composable () -> Unit
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    height: Dp = 6.dp
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessVeryLow
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
         ),
-        label = "ring"
+        label = "timeline"
     )
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    val activeStart = NidaaColors.Gold
-    val activeEnd = NidaaColors.GoldBright
+    val glowColor = accentColor.copy(alpha = 0.45f)
 
-    Box(
-        modifier = modifier.size(size),
-        contentAlignment = Alignment.Center
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height + 6.dp)
     ) {
-        Canvas(modifier = Modifier.size(size)) {
-            val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f
-            val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
-            drawArc(
-                color = trackColor,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-            drawArc(
-                brush = Brush.sweepGradient(listOf(activeStart, activeEnd, activeStart)),
-                startAngle = -90f,
-                sweepAngle = 360f * animatedProgress,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            content()
-        }
+        val barH = height.toPx()
+        val cy = size.height / 2f
+        val top = cy - barH / 2f
+        val r = CornerRadius(barH / 2f, barH / 2f)
+
+        // Track
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, top),
+            size = Size(size.width, barH),
+            cornerRadius = r
+        )
+
+        val fillW = (size.width * animatedProgress).coerceAtLeast(barH)
+        // RTL fill starts from right edge
+        val fillLeft = size.width - fillW
+
+        // Soft luminous glow behind active progress
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(accentColor, glowColor),
+                startX = fillLeft,
+                endX = size.width
+            ),
+            topLeft = Offset(fillLeft, top - 1.5f),
+            size = Size(fillW, barH + 3f),
+            cornerRadius = CornerRadius((barH + 3f) / 2f, (barH + 3f) / 2f),
+            alpha = 0.45f
+        )
+
+        // Crisp luminous bar
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(NidaaColors.GoldBright, accentColor),
+                startX = fillLeft,
+                endX = size.width
+            ),
+            topLeft = Offset(fillLeft, top),
+            size = Size(fillW, barH),
+            cornerRadius = r
+        )
+
+        // Glowing indicator dot at the leading edge
+        drawCircle(
+            color = Color.White,
+            radius = barH * 0.65f,
+            center = Offset(fillLeft + barH / 2f, cy)
+        )
     }
 }
 
@@ -149,12 +190,14 @@ fun CountdownProgressRing(
 fun PillBadge(
     text: String,
     active: Boolean = false,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    activeTextColor: Color = MaterialTheme.colorScheme.onPrimary,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(50)
-    val bg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-    val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val bg = if (active) activeColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    val fg = if (active) activeTextColor else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = modifier
             .clip(shape)
@@ -162,10 +205,10 @@ fun PillBadge(
         color = bg,
         contentColor = fg,
         shape = shape,
-        border = if (!active) BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)) else null
+        border = if (!active) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center
         ) {
             androidx.compose.material3.Text(
@@ -196,6 +239,14 @@ object NidaaFormatter {
         val m = (totalSec % 3600L) / 60L
         val s = totalSec % 60L
         val raw = String.format(Locale.ENGLISH, "%02d:%02d:%02d", h, m, s)
+        return if (useArabicDigits) toArabicDigits(raw) else raw
+    }
+
+    fun formatShortCountdown(remainingMillis: Long, useArabicDigits: Boolean): String {
+        val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
+        val m = totalSec / 60L
+        val s = totalSec % 60L
+        val raw = String.format(Locale.ENGLISH, "%02d:%02d", m, s)
         return if (useArabicDigits) toArabicDigits(raw) else raw
     }
 

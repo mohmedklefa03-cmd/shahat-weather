@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -12,6 +11,7 @@ import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -21,18 +21,17 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.telephony.TelephonyManager
-import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationCompat
 import ly.nidaa.app.R
 import ly.nidaa.app.data.model.PrayerSoundType
 import ly.nidaa.app.data.prefs.NidaaPreferences
 
 /**
  * Plays Adhan / First Fajr Adhan audio in a foreground service with:
- * - Smart active phone call detection (soft vibration instead of loud interruption)
- * - Flip-to-Mute accelerometer sensor
+ * - Privacy-friendly active call detection via AudioManager.getMode() only (NO READ_PHONE_STATE)
+ * - Flip-to-Mute accelerometer sensor registered ONLY during playback and immediately unregistered
  * - One-tap mute notification action
- * - Safe WakeLock & automatic stop after playback
+ * - Safe built-in WAV tones + RingtoneManager TYPE_ALARM fallback + custom MP3/OGG support
  */
 class AdhanPlaybackService : Service(), SensorEventListener {
 
@@ -49,6 +48,7 @@ class AdhanPlaybackService : Service(), SensorEventListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            unregisterFlipToMute()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -98,22 +98,17 @@ class AdhanPlaybackService : Service(), SensorEventListener {
     }
 
     private fun buildForegroundNotification(channelId: String, title: String, body: String): Notification {
-        val stopAction = Notification.Action.Builder(
-            null,
-            "إيقاف الصوت",
-            NotificationHelper.stopAdhanPendingIntent(this)
-        ).build()
-
-        return Notification.Builder(this, channelId)
+        return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_nidaa_notif)
             .setContentTitle(title)
             .setContentText(body)
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
-            .setColor(0xFFE7C278.toInt())
+            .setColor(0xFFF2C96B.toInt())
             .setContentIntent(NotificationHelper.openAppPendingIntent(this))
-            .addAction(stopAction)
+            .addAction(0, "إيقاف الصوت", NotificationHelper.stopAdhanPendingIntent(this))
             .build()
     }
 
@@ -126,21 +121,33 @@ class AdhanPlaybackService : Service(), SensorEventListener {
         val started = runCatching {
             val mp = MediaPlayer()
             mp.setAudioAttributes(attrs)
-            if (soundType == PrayerSoundType.CUSTOM_URI && !customUriStr.isNullOrBlank()) {
-                mp.setDataSource(this, Uri.parse(customUriStr))
-            } else {
-                val resId = when (soundType) {
-                    PrayerSoundType.FAJR_FIRST_SOFT -> R.raw.adhan_fajr_first
-                    PrayerSoundType.TAKBIR -> R.raw.takbir_tone
-                    PrayerSoundType.SOFT_CHIME -> R.raw.soft_chime
-                    else -> R.raw.adhan_classic
+            when {
+                soundType == PrayerSoundType.CUSTOM_URI && !customUriStr.isNullOrBlank() -> {
+                    mp.setDataSource(this, Uri.parse(customUriStr))
                 }
-                val afd = resources.openRawResourceFd(resId)
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
+                soundType == PrayerSoundType.SYSTEM_ALARM -> {
+                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    mp.setDataSource(this, uri)
+                }
+                else -> {
+                    val resId = when (soundType) {
+                        PrayerSoundType.FAJR_FIRST_SOFT -> R.raw.adhan_fajr_first
+                        PrayerSoundType.TAKBIR -> R.raw.takbir_tone
+                        PrayerSoundType.SOFT_CHIME -> R.raw.soft_chime
+                        else -> R.raw.adhan_classic
+                    }
+                    val afd = resources.openRawResourceFd(resId)
+                    mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                }
             }
-            mp.setOnCompletionListener { stopSelf() }
+            mp.setOnCompletionListener {
+                unregisterFlipToMute()
+                stopSelf()
+            }
             mp.setOnErrorListener { _, _, _ ->
+                unregisterFlipToMute()
                 stopSelf()
                 true
             }
@@ -151,11 +158,20 @@ class AdhanPlaybackService : Service(), SensorEventListener {
         }.getOrDefault(false)
 
         if (!started) {
-            // Fallback to built-in tone if custom URI is unavailable
+            // Safe fallback to system default alarm tone if custom URI or raw asset fails
             runCatching {
-                val mp = MediaPlayer.create(this, R.raw.adhan_classic)
-                mp?.setOnCompletionListener { stopSelf() }
-                mp?.start()
+                val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val mp = MediaPlayer().apply {
+                    setAudioAttributes(attrs)
+                    setDataSource(this@AdhanPlaybackService, fallbackUri)
+                    setOnCompletionListener {
+                        unregisterFlipToMute()
+                        stopSelf()
+                    }
+                    prepare()
+                    start()
+                }
                 mediaPlayer = mp
             }
         }
@@ -163,29 +179,19 @@ class AdhanPlaybackService : Service(), SensorEventListener {
         mainHandler.postDelayed(stopRunnable, 90_000L)
     }
 
+    /**
+     * Detects active voice/VoIP calls strictly via AudioManager.getMode() without READ_PHONE_STATE.
+     */
     private fun isPhoneCallActive(): Boolean {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val mode = audioManager.mode
-        if (mode == AudioManager.MODE_IN_CALL ||
+        return mode == AudioManager.MODE_IN_CALL ||
             mode == AudioManager.MODE_IN_COMMUNICATION ||
             mode == AudioManager.MODE_RINGTONE
-        ) {
-            return true
-        }
-        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE)
-            == PackageManager.PERMISSION_GRANTED
-        ) {
-            return runCatching {
-                val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-                @Suppress("DEPRECATION")
-                tm.callState != TelephonyManager.CALL_STATE_IDLE
-            }.getOrDefault(false)
-        }
-        return false
     }
 
     private fun vibrateGentle(pulses: Int) {
-        val pattern = LongArray(pulses * 2) { idx -> if (idx % 2 == 0) 0L else 420L }
+        val pattern = LongArray(pulses * 2) { idx -> if (idx % 2 == 0) 0L else 400L }
         val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
             vm.defaultVibrator
@@ -208,13 +214,19 @@ class AdhanPlaybackService : Service(), SensorEventListener {
         }
     }
 
+    private fun unregisterFlipToMute() {
+        flipToMuteArmed = false
+        runCatching { sensorManager?.unregisterListener(this) }
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         if (!flipToMuteArmed || event == null) return
         val z = event.values[2]
         if (z > 6.5f) {
             sawFaceUp = true
         } else if (sawFaceUp && z < -6.5f) {
-            // User flipped the phone face down -> mute immediately
+            // User flipped the phone face down -> immediately unregister sensor & mute
+            unregisterFlipToMute()
             stopSelf()
         }
     }
@@ -231,7 +243,7 @@ class AdhanPlaybackService : Service(), SensorEventListener {
     override fun onDestroy() {
         isPlaying = false
         mainHandler.removeCallbacks(stopRunnable)
-        runCatching { sensorManager?.unregisterListener(this) }
+        unregisterFlipToMute()
         runCatching {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()

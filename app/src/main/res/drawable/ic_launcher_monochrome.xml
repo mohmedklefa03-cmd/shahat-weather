@@ -4,25 +4,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle sound waves -->
+
+    <!-- Two parallel sound-wave arcs in upper-left -->
     <path
-        android:pathData="M38,38 C45,30 63,30 70,38"
+        android:fillColor="#00000000"
+        android:pathData="M33.08,42.20 A22,22 0 0,1 47.20,28.08"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
         android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:strokeWidth="2.8" />
     <path
-        android:pathData="M44,44 C49,38.5 59,38.5 64,44"
+        android:fillColor="#00000000"
+        android:pathData="M40.09,43.38 A15,15 0 0,1 48.38,35.09"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
         android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:strokeWidth="2.8" />
+
     <!-- Dawn light dot -->
     <path
-        android:pathData="M54,48 A4.8,4.8 0 1,1 53.99,48 Z"
-        android:fillColor="#FFFFFF" />
-    <!-- Crescent forming Arabic noon (ن) bowl -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,43.8 A5.2,5.2 0 1,0 54,54.2 A5.2,5.2 0 1,0 54,43.8 Z" />
+
+    <!-- Crescent-Noon geometric arc -->
     <path
-        android:pathData="M31,58 C34,76 74,76 77,58 C69,68.5 39,68.5 31,58 Z"
-        android:fillColor="#FFFFFF" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M31.2,53 A23,23 0 1,0 76.8,53 A23.58,23.58 0 0,1 31.2,53 Z" />
 </vector>

@@ -17,8 +17,17 @@ data class QiblaReading(
     val relativeAngleDeg: Float = 0f,
     val isAligned: Boolean = false,
     val sensorAvailable: Boolean = true,
-    val needsCalibration: Boolean = false
-)
+    val needsCalibration: Boolean = false,
+    val accuracyLevel: Int = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+) {
+    val accuracyArabicLabel: String
+        get() = when {
+            !sensorAvailable -> "غير متوفر"
+            needsCalibration || accuracyLevel <= SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "تحتاج معايرة"
+            accuracyLevel == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "متوسطة"
+            else -> "عالية"
+        }
+}
 
 class QiblaSensorManager(
     context: Context,
@@ -41,6 +50,7 @@ class QiblaSensorManager(
     private var smoothedAzimuth = 0f
     private var initialized = false
     private var needsCalib = false
+    private var currentAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
 
     val hasCompassSensor: Boolean
         get() = rotSensor != null || (accelSensor != null && magSensor != null)
@@ -55,7 +65,8 @@ class QiblaSensorManager(
             onReading(
                 QiblaReading(
                     qiblaBearingDeg = calculateQiblaBearing(cityLat, cityLon),
-                    sensorAvailable = false
+                    sensorAvailable = false,
+                    accuracyLevel = SensorManager.SENSOR_STATUS_UNRELIABLE
                 )
             )
             return
@@ -98,7 +109,6 @@ class QiblaSensorManager(
             else -> return
         }
 
-        // Convert magnetic north to true north using offline geomagnetic declination model
         val declination = runCatching {
             GeomagneticField(
                 cityLat.toFloat(),
@@ -131,13 +141,15 @@ class QiblaSensorManager(
                 relativeAngleDeg = relative,
                 isAligned = abs(relative) <= 3.5f,
                 sensorAvailable = true,
-                needsCalibration = needsCalib
+                needsCalibration = needsCalib,
+                accuracyLevel = currentAccuracy
             )
         )
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
         if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+            currentAccuracy = accuracy
             needsCalib = accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW
         }
     }

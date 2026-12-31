@@ -68,6 +68,7 @@ object WidgetUpdater {
         val today = now.toLocalDate()
         val todayTimes = PrayerTimeCalculator.calculate(today, city, settings)
         val tomorrowTimes = PrayerTimeCalculator.calculate(today.plusDays(1), city, settings)
+        val activeIqama = PrayerTimeCalculator.activeIqama(now, todayTimes, settings)
         val next = PrayerTimeCalculator.nextPrayer(now, todayTimes, tomorrowTimes)
         val hijri = HijriCalendar.fromGregorian(today, settings.hijriOffsetDays)
         val fmt = DateTimeFormatter.ofPattern(
@@ -75,9 +76,15 @@ object WidgetUpdater {
         )
 
         val views = RemoteViews(context.packageName, R.layout.widget_compact)
-        views.setTextViewText(R.id.tv_compact_prayer_name, next.label)
-        views.setTextViewText(R.id.tv_compact_time, next.targetTime.format(fmt))
-        views.setTextViewText(R.id.tv_compact_countdown, remainingLabel(next.remainingMillis))
+        if (activeIqama != null) {
+            views.setTextViewText(R.id.tv_compact_prayer_name, "إقامة ${activeIqama.label}")
+            views.setTextViewText(R.id.tv_compact_time, activeIqama.iqamaTime.format(fmt))
+            views.setTextViewText(R.id.tv_compact_countdown, remainingLabel(activeIqama.remainingMillis))
+        } else {
+            views.setTextViewText(R.id.tv_compact_prayer_name, next.label)
+            views.setTextViewText(R.id.tv_compact_time, next.targetTime.format(fmt))
+            views.setTextViewText(R.id.tv_compact_countdown, remainingLabel(next.remainingMillis))
+        }
         views.setTextViewText(R.id.tv_compact_hijri, "${city.nameAr} • ${hijri.day} ${hijri.monthNameAr}")
         views.setOnClickPendingIntent(R.id.widget_compact_root, NotificationHelper.openAppPendingIntent(context))
         manager.updateAppWidget(widgetId, views)
@@ -90,6 +97,7 @@ object WidgetUpdater {
         val today = now.toLocalDate()
         val todayTimes = PrayerTimeCalculator.calculate(today, city, settings)
         val tomorrowTimes = PrayerTimeCalculator.calculate(today.plusDays(1), city, settings)
+        val activeIqama = PrayerTimeCalculator.activeIqama(now, todayTimes, settings)
         val next = PrayerTimeCalculator.nextPrayer(now, todayTimes, tomorrowTimes)
         val hijri = HijriCalendar.fromGregorian(today, settings.hijriOffsetDays)
         val fmt = DateTimeFormatter.ofPattern(
@@ -98,9 +106,15 @@ object WidgetUpdater {
 
         val views = RemoteViews(context.packageName, R.layout.widget_medium)
         views.setTextViewText(R.id.tv_medium_city_hijri, "${city.nameAr} • ${hijri.formatted()}")
-        views.setTextViewText(R.id.tv_medium_next_title, "الصلاة القادمة: ${next.label}")
-        views.setTextViewText(R.id.tv_medium_next_time, next.targetTime.format(fmt))
-        views.setTextViewText(R.id.tv_medium_countdown, remainingLabel(next.remainingMillis))
+        if (activeIqama != null) {
+            views.setTextViewText(R.id.tv_medium_next_title, "الإقامة: ${activeIqama.label}")
+            views.setTextViewText(R.id.tv_medium_next_time, activeIqama.iqamaTime.format(fmt))
+            views.setTextViewText(R.id.tv_medium_countdown, remainingLabel(activeIqama.remainingMillis))
+        } else {
+            views.setTextViewText(R.id.tv_medium_next_title, "الصلاة القادمة: ${next.label}")
+            views.setTextViewText(R.id.tv_medium_next_time, next.targetTime.format(fmt))
+            views.setTextViewText(R.id.tv_medium_countdown, remainingLabel(next.remainingMillis))
+        }
 
         val rows = listOf(
             Triple(Prayer.FAJR, R.id.ll_w_fajr, R.id.tv_w_fajr_time to R.id.tv_w_fajr_label),
@@ -112,16 +126,17 @@ object WidgetUpdater {
 
         for ((prayer, containerId, ids) in rows) {
             val (timeId, labelId) = ids
+            views.setTextViewText(labelId, prayer.displayNameFor(today))
             views.setTextViewText(timeId, todayTimes.timeOf(prayer).format(fmt))
             val isActive = prayer == next.prayer && !next.isTomorrow
             if (isActive) {
                 views.setInt(containerId, "setBackgroundResource", R.drawable.widget_active_pill)
-                views.setTextColor(labelId, 0xFFE7C278.toInt())
-                views.setTextColor(timeId, 0xFFE7C278.toInt())
+                views.setTextColor(labelId, 0xFFF2C96B.toInt())
+                views.setTextColor(timeId, 0xFFF2C96B.toInt())
             } else {
                 views.setInt(containerId, "setBackgroundResource", 0)
-                views.setTextColor(labelId, 0xFF98B5AF.toInt())
-                views.setTextColor(timeId, 0xFFF6EFE0.toInt())
+                views.setTextColor(labelId, 0xFFA7BDB7.toInt())
+                views.setTextColor(timeId, 0xFFF8FAF9.toInt())
             }
         }
 

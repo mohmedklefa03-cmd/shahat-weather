@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import ly.nidaa.app.data.cities.LibyaCities
+import ly.nidaa.app.data.model.AutoSilentTrigger
 import ly.nidaa.app.data.model.Prayer
 import ly.nidaa.app.data.model.SunnahReminderType
 import ly.nidaa.app.data.prefs.NidaaPreferences
@@ -20,7 +21,9 @@ object AlarmScheduler {
     const val KIND_FIRST_FAJR = "first_fajr"
     const val KIND_ADHAN = "adhan"
     const val KIND_PRE_REMINDER = "pre_reminder"
+    const val KIND_FRIDAY_EARLY = "friday_early"
     const val KIND_IQAMA = "iqama"
+    const val KIND_AUTO_SILENT_START = "auto_silent_start"
     const val KIND_SUNNAH = "sunnah"
 
     fun rescheduleAll(context: Context) {
@@ -29,7 +32,6 @@ object AlarmScheduler {
         val city = LibyaCities.byId(settings.selectedCityId)
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        // Cancel old slots for today + tomorrow
         cancelKnownAlarms(context, am)
 
         val now = PrayerTimeCalculator.nowInLibya()
@@ -38,8 +40,9 @@ object AlarmScheduler {
 
         days.forEachIndexed { dayIdx, date ->
             val times = PrayerTimeCalculator.calculate(date, city, settings)
+            val isFriday = date.dayOfWeek == DayOfWeek.FRIDAY
 
-            // 1) Independent First Adhan for Fajr
+            // 1) Independent First Adhan for Fajr (calculated relative to manually adjusted Fajr)
             if (settings.firstFajrEnabled && times.fajrFirstAdhan.isAfter(now)) {
                 scheduleExact(
                     context = context,
@@ -56,17 +59,18 @@ object AlarmScheduler {
                 )
             }
 
-            // 2) Five fard prayers: Adhan, Pre-Reminder, Iqama
+            // 2) Five fard prayers: Adhan, Pre-Reminder, Friday Early Reminder, Iqamah, Auto-Silent
             Prayer.fivePrayers.forEachIndexed { pIdx, prayer ->
                 val cfg = settings.configFor(prayer)
                 val prayerTime = times.timeOf(prayer)
+                val displayName = prayer.displayNameFor(date)
 
                 if (cfg.enabled && prayerTime.isAfter(now)) {
                     val isFajr = prayer == Prayer.FAJR
-                    val title = if (isFajr) {
-                        "الأذان الثاني — صلاة الفجر (${city.nameAr})"
-                    } else {
-                        "حان الآن وقت صلاة ${prayer.arabicName} — ${city.nameAr}"
+                    val title = when {
+                        isFajr -> "الأذان الثاني — صلاة الفجر (${city.nameAr})"
+                        prayer == Prayer.DHUHR && isFriday -> "حان الآن وقت صلاة الجمعة — ${city.nameAr}"
+                        else -> "حان الآن وقت صلاة $displayName — ${city.nameAr}"
                     }
                     scheduleExact(
                         context = context,
@@ -94,7 +98,7 @@ object AlarmScheduler {
                             triggerTime = remTime,
                             kind = KIND_PRE_REMINDER,
                             prayerName = prayer.name,
-                            title = "تذكير قبل صلاة ${prayer.arabicName}",
+                            title = "تذكير قبل صلاة $displayName",
                             body = "متبقي ${cfg.preAdhanMinutes} دقيقة على الأذان في ${city.nameAr}",
                             channelId = NotificationHelper.CH_REMINDERS,
                             soundType = "",
@@ -103,20 +107,61 @@ object AlarmScheduler {
                     }
                 }
 
-                // Iqama reminder
-                if (cfg.iqamaEnabled && cfg.iqamaMinutes > 0) {
-                    val iqamaTime = prayerTime.plusMinutes(cfg.iqamaMinutes.toLong())
-                    if (iqamaTime.isAfter(now)) {
+                // Dedicated Friday Early Reminder (e.g. 30 or 60 min before Friday Adhan)
+                if (prayer == Prayer.DHUHR && isFriday && settings.fridayEarlyReminderMinutes > 0) {
+                    val fridayEarly = prayerTime.minusMinutes(settings.fridayEarlyReminderMinutes.toLong())
+                    if (fridayEarly.isAfter(now)) {
                         scheduleExact(
                             context = context,
                             am = am,
-                            requestCode = 400 + dayIdx * 10 + pIdx,
-                            triggerTime = iqamaTime,
-                            kind = KIND_IQAMA,
+                            requestCode = 360 + dayIdx,
+                            triggerTime = fridayEarly,
+                            kind = KIND_FRIDAY_EARLY,
+                            prayerName = Prayer.DHUHR.name,
+                            title = "تذكير التبكير لصلاة الجمعة — ${city.nameAr}",
+                            body = "متبقي ${settings.fridayEarlyReminderMinutes} دقيقة على أذان الجمعة — بادر بالاغتسال والتبكير",
+                            channelId = NotificationHelper.CH_REMINDERS,
+                            soundType = "",
+                            customUri = null
+                        )
+                    }
+                }
+
+                // Iqamah reminder (respects skipFridayIqama & independent IqamaAlertMode channel)
+                val iqamaTime = times.iqamaTimeOf(prayer, settings)
+                if (cfg.iqamaEnabled && iqamaTime != null && iqamaTime.isAfter(now)) {
+                    scheduleExact(
+                        context = context,
+                        am = am,
+                        requestCode = 400 + dayIdx * 10 + pIdx,
+                        triggerTime = iqamaTime,
+                        kind = KIND_IQAMA,
+                        prayerName = prayer.name,
+                        title = "حان وقت إقامة صلاة $displayName",
+                        body = "أقم الصلاة يرحمك الله — ${city.nameAr}",
+                        channelId = NotificationHelper.iqamaChannelFor(cfg.iqamaAlertMode),
+                        soundType = cfg.iqamaAlertMode.name,
+                        customUri = null
+                    )
+                }
+
+                // Auto-Silent trigger when configured at Iqamah (or at Adhan even if prayer alert was disabled)
+                if (settings.autoSilentEnabled) {
+                    val silentStartTime = when (settings.autoSilentTrigger) {
+                        AutoSilentTrigger.AT_ADHAN -> prayerTime
+                        AutoSilentTrigger.AT_IQAMA -> iqamaTime ?: prayerTime
+                    }
+                    if (silentStartTime.isAfter(now)) {
+                        scheduleExact(
+                            context = context,
+                            am = am,
+                            requestCode = 600 + dayIdx * 10 + pIdx,
+                            triggerTime = silentStartTime,
+                            kind = KIND_AUTO_SILENT_START,
                             prayerName = prayer.name,
-                            title = "حان وقت إقامة صلاة ${prayer.arabicName}",
-                            body = "أقم الصلاة يرحمك الله — ${city.nameAr}",
-                            channelId = NotificationHelper.CH_IQAMA,
+                            title = "الوضع الصامت التلقائي",
+                            body = "تفعيل الصامت لوقت صلاة $displayName",
+                            channelId = NotificationHelper.CH_LIVE_ONGOING,
                             soundType = "",
                             customUri = null
                         )
@@ -124,11 +169,11 @@ object AlarmScheduler {
                 }
             }
 
-            // 3) Sunnah Reminders
+            // 3) Sunnah Reminders (text reminders only, NO full surahs)
             val hijri = HijriCalendar.fromGregorian(date, settings.hijriOffsetDays)
             val enabledSunnah = settings.enabledSunnahReminders
 
-            if (SunnahReminderType.FRIDAY_KAHF in enabledSunnah && date.dayOfWeek == DayOfWeek.FRIDAY) {
+            if (SunnahReminderType.FRIDAY_KAHF in enabledSunnah && isFriday) {
                 val t = LocalDateTime.of(date, LocalTime.of(9, 30))
                 if (t.isAfter(now)) {
                     scheduleExact(
@@ -161,7 +206,7 @@ object AlarmScheduler {
                     scheduleExact(
                         context, am, 520 + dayIdx, t, KIND_SUNNAH, "",
                         "تذكير بصيام غدٍ $fastDay",
-                        "تُعرض الأعمال يومي الإثنين والخميس — نوى الصيام إن تيسّر لك",
+                        "تُعرض الأعمال يومي الإثنين والخميس — نوِ الصيام إن تيسّر لك",
                         NotificationHelper.CH_SUNNAH, "", null
                     )
                 }
@@ -200,12 +245,12 @@ object AlarmScheduler {
             }
         }
 
-        // Schedule periodic refresh of Ongoing Live Notification & Widgets every 15 minutes
+        // Schedule periodic refresh of Ongoing Notification & Widgets every 15 minutes
         scheduleLiveRefresh(context, am, now.plusMinutes(15))
         NotificationHelper.updateOngoingLiveNotification(context)
     }
 
-    fun scheduleAutoSilentRestore(context: Context, durationMinutes: Int) {
+    fun scheduleAutoSilentRestore(context: Context, durationMinutes: Int): Long {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AutoSilentRestoreReceiver::class.java)
         val pi = PendingIntent.getBroadcast(
@@ -214,8 +259,9 @@ object AlarmScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val triggerMs = System.currentTimeMillis() + durationMinutes.coerceIn(5, 60) * 60_000L
+        val triggerMs = System.currentTimeMillis() + durationMinutes.coerceIn(5, 45) * 60_000L
         setExactCompat(am, triggerMs, pi)
+        return triggerMs
     }
 
     fun scheduleLiveRefresh(context: Context, am: AlarmManager, nextTime: LocalDateTime) {
@@ -280,11 +326,13 @@ object AlarmScheduler {
     private fun cancelKnownAlarms(context: Context, am: AlarmManager) {
         val baseCodes = buildList {
             add(100); add(101)
+            add(360); add(361)
             for (d in 0..1) {
                 for (p in 0..4) {
                     add(200 + d * 10 + p)
                     add(300 + d * 10 + p)
                     add(400 + d * 10 + p)
+                    add(600 + d * 10 + p)
                 }
                 add(500 + d); add(510 + d); add(520 + d); add(530 + d); add(540 + d); add(550 + d)
             }
