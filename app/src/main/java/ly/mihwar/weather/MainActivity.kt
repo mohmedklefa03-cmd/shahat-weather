@@ -12,23 +12,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import ly.mihwar.weather.data.cities.LibyanCities
-import ly.mihwar.weather.data.mock.ShahatMockRepository
-import ly.mihwar.weather.data.model.WeatherMood
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ly.mihwar.weather.ui.MihwarViewModel
 import ly.mihwar.weather.ui.components.AtmosphericAuroraBackground
 import ly.mihwar.weather.ui.components.FloatingPillBottomNavWithScrim
 import ly.mihwar.weather.ui.components.MihwarTab
 import ly.mihwar.weather.ui.screens.CitySelectorSheet
 import ly.mihwar.weather.ui.screens.HomeScreen
 import ly.mihwar.weather.ui.screens.MapPreviewScreen
-import ly.mihwar.weather.ui.screens.ModelsPreviewScreen
+import ly.mihwar.weather.ui.screens.ModelsScreen
 import ly.mihwar.weather.ui.theme.MihwarTheme
 import java.util.Locale
 
@@ -47,24 +46,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MihwarMilestone1App()
+            MihwarAppRoot()
         }
     }
 }
 
 @Composable
-private fun MihwarMilestone1App() {
-    var selectedCityId by remember { mutableStateOf(LibyanCities.defaultCity.id) }
-    var selectedMoodPreset by remember { mutableStateOf(WeatherMood.SNOW_FROST) }
-    var selectedHourIndex by remember { mutableIntStateOf(0) }
+private fun MihwarAppRoot(
+    viewModel: MihwarViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
     var selectedTab by remember { mutableStateOf(MihwarTab.HOME) }
     var showCityPicker by remember { mutableStateOf(false) }
 
-    val city = remember(selectedCityId) { LibyanCities.byId(selectedCityId) }
-    val scenario = remember(city, selectedMoodPreset) {
-        ShahatMockRepository.scenarioFor(city, selectedMoodPreset)
-    }
-    val liveMood = scenario.hourlyPoints[selectedHourIndex.coerceIn(0, scenario.hourlyPoints.lastIndex)].mood
+    val scenario = uiState.scenario
+    val safeIndex = uiState.selectedHourIndex.coerceIn(0, (scenario.hourlyPoints.lastIndex).coerceAtLeast(0))
+    val liveMood = scenario.hourlyPoints[safeIndex].mood
 
     MihwarTheme(mood = liveMood) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -84,22 +81,21 @@ private fun MihwarMilestone1App() {
                     when (tab) {
                         MihwarTab.HOME -> HomeScreen(
                             scenario = scenario,
-                            selectedMoodPreset = selectedMoodPreset,
-                            selectedHourIndex = selectedHourIndex,
-                            onSelectMoodPreset = { mood ->
-                                selectedMoodPreset = mood
-                                selectedHourIndex = 0
-                            },
-                            onSelectHourIndex = { selectedHourIndex = it },
+                            selectedHourIndex = safeIndex,
+                            isRefreshing = uiState.isRefreshing,
+                            isOfflineFallback = uiState.isOfflineFallback,
+                            statusNoteAr = uiState.statusNoteAr,
+                            onSelectHourIndex = viewModel::selectHourIndex,
+                            onRefresh = viewModel::refreshNow,
                             onOpenCityPicker = { showCityPicker = true },
                             onOpenModelsTab = { selectedTab = MihwarTab.MODELS }
                         )
-                        MihwarTab.MODELS -> ModelsPreviewScreen(scenario = scenario)
+                        MihwarTab.MODELS -> ModelsScreen(scenario = scenario)
                         MihwarTab.MAP -> MapPreviewScreen(scenario = scenario)
                     }
                 }
 
-                // 3-Tab Floating Pill Navigation with smooth bottom fade scrim for shorter Android 10/11 screens
+                // 3-Tab Floating Pill Navigation with smooth bottom fade scrim
                 FloatingPillBottomNavWithScrim(
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
@@ -109,11 +105,8 @@ private fun MihwarMilestone1App() {
 
             if (showCityPicker) {
                 CitySelectorSheet(
-                    selectedCityId = selectedCityId,
-                    onSelectCity = { chosen ->
-                        selectedCityId = chosen.id
-                        selectedHourIndex = 0
-                    },
+                    selectedCityId = uiState.selectedCity.id,
+                    onSelectCity = { chosen -> viewModel.selectCity(chosen) },
                     onDismiss = { showCityPicker = false }
                 )
             }

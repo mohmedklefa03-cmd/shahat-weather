@@ -77,9 +77,21 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 5, false, 6, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 2, 11.4, 4.2, 58),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 1, 13.0, 5.1, 61),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 2, 9.8, 3.4, 55)
+                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 2, 82, 11.4, 4.2, 58),
+                    ModelSnapshot(iconLabel, city.preferredIconModel, 1, 88, 13.0, 5.1, 61),
+                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 2, 76, 9.8, 3.4, 55)
+                ),
+                hourlyPrecipBars = listOf(
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("الآن", 82, 2.4, 1.8),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("18", 88, 1.9, 2.6),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("20", 80, 1.4, 2.1),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("22", 74, 1.0, 1.8),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("00", 60, 0.4, 0.8),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("02", 45, 0.2, 0.3),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("04", 35, 0.1, 0.1),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("06", 28, 0.0, 0.0),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("08", 20, 0.0, 0.0),
+                    ly.mihwar.weather.data.model.HourlyPrecipBar("10", 14, 0.0, 0.0)
                 )
             )
 
@@ -130,9 +142,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 10, false, 8, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 9, 24.5, 0.0, 68),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 8, 26.8, 0.0, 72),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 10, 19.2, 0.0, 61)
+                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 9, 90, 24.5, 0.0, 68),
+                    ModelSnapshot(iconLabel, city.preferredIconModel, 8, 94, 26.8, 0.0, 72),
+                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 10, 82, 19.2, 0.0, 61)
                 )
             )
 
@@ -183,9 +195,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 10, false, 8, 15)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 10, 0.0, 0.0, 18),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 10, 0.2, 0.0, 19),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 11, 0.0, 0.0, 17)
+                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 10, 15, 0.0, 0.0, 18),
+                    ModelSnapshot(iconLabel, city.preferredIconModel, 10, 18, 0.2, 0.0, 19),
+                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 11, 12, 0.0, 0.0, 17)
                 )
             )
 
@@ -236,9 +248,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 4, false, 13, 21)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 27, 0.0, 0.0, 62),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 28, 0.0, 0.0, 66),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 26, 0.0, 0.0, 58)
+                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 27, 4, 0.0, 0.0, 62),
+                    ModelSnapshot(iconLabel, city.preferredIconModel, 28, 5, 0.0, 0.0, 66),
+                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 26, 6, 0.0, 0.0, 58)
                 )
             )
 
@@ -289,9 +301,9 @@ object ShahatMockRepository {
                     DailyForecastItem("الأربعاء", WeatherMood.CLEAR_SUNNY, 2, false, 15, 25)
                 ),
                 models = listOf(
-                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 21, 0.0, 0.0, 23),
-                    ModelSnapshot(iconLabel, city.preferredIconModel, 21, 0.0, 0.0, 24),
-                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 22, 0.0, 0.0, 22)
+                    ModelSnapshot("ECMWF الأوروبي", "ecmwf_ifs025", 21, 5, 0.0, 0.0, 23),
+                    ModelSnapshot(iconLabel, city.preferredIconModel, 21, 4, 0.0, 0.0, 24),
+                    ModelSnapshot("GFS الأمريكي", "gfs_seamless", 22, 6, 0.0, 0.0, 22)
                 )
             )
         }

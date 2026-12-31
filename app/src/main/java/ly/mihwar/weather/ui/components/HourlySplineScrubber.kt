@@ -1,5 +1,6 @@
 package ly.mihwar.weather.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -12,12 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,14 +30,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import ly.mihwar.weather.R
 import ly.mihwar.weather.data.model.HourlyWeatherPoint
 import ly.mihwar.weather.data.model.WeatherMood
 import ly.mihwar.weather.ui.theme.LocalMoodPalette
@@ -50,10 +46,22 @@ import ly.mihwar.weather.ui.theme.MihwarColors
 import kotlin.math.roundToInt
 
 /**
- * 2027 Interactive Glowing Temperature Spline Curve Scrubber (replaces raw Material Slider):
- * - Smooth cubic Bézier spline curve with soft ambient glow + under-curve gradient fill
+ * Unified monoline vector drawable icon mapper (zero system emojis across Android 8–15).
+ */
+@DrawableRes
+fun moodVectorDrawableRes(mood: WeatherMood): Int = when (mood) {
+    WeatherMood.SNOW_FROST -> R.drawable.ic_weather_snow
+    WeatherMood.RAIN_STORM -> R.drawable.ic_weather_rain
+    WeatherMood.FOG_MIST -> R.drawable.ic_weather_fog
+    WeatherMood.DUST_GHIBLI -> R.drawable.ic_weather_dust
+    WeatherMood.CLEAR_SUNNY -> R.drawable.ic_weather_clear
+}
+
+/**
+ * 2027 Interactive Glowing Temperature Spline Curve Scrubber:
+ * - Smooth cubic Bézier spline curve with ambient glow + under-curve gradient fill
  * - Luminous draggable thumb + vertical crosshair guide
- * - Crisp hourly icons, timestamps, and tabular temps above the spline
+ * - Unified monoline vector weather icons + tabular temps above the spline
  * - RTL-native drag & tap gestures with subtle haptic ticks on snapped hours
  */
 @Composable
@@ -94,7 +102,6 @@ fun HourlySplineScrubber(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Editorial section header + live scrubbed readout
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -116,7 +123,6 @@ fun HourlySplineScrubber(
 
         Spacer(Modifier.height(14.dp))
 
-        // Crisp hourly icons + labels + temps sitting directly above spline nodes
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -138,10 +144,10 @@ fun HourlySplineScrubber(
                     )
                     Spacer(Modifier.height(5.dp))
                     Icon(
-                        imageVector = moodIconFor(pt.mood),
-                        contentDescription = null,
-                        tint = if (isSelected) moodPalette.accent else MihwarColors.TextSecondary.copy(alpha = 0.78f),
-                        modifier = Modifier.size(16.dp)
+                        painter = painterResource(id = moodVectorDrawableRes(pt.mood)),
+                        contentDescription = pt.conditionAr,
+                        tint = if (isSelected) moodPalette.accent else MihwarColors.TextSecondary.copy(alpha = 0.80f),
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -156,7 +162,6 @@ fun HourlySplineScrubber(
 
         Spacer(Modifier.height(8.dp))
 
-        // Interactive Glowing Spline Canvas
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,7 +201,6 @@ fun HourlySplineScrubber(
                 Offset(x, y)
             }
 
-            // Build smooth cubic spline through all points
             val splinePath = Path().apply {
                 moveTo(coords.first().x, coords.first().y)
                 for (i in 0 until coords.lastIndex) {
@@ -207,7 +211,6 @@ fun HourlySplineScrubber(
                 }
             }
 
-            // Soft luminous gradient fill beneath the spline
             val fillPath = Path().apply {
                 addPath(splinePath)
                 lineTo(coords.last().x, size.height - 4.dp.toPx())
@@ -227,7 +230,6 @@ fun HourlySplineScrubber(
                 )
             )
 
-            // Subtle baseline hair
             drawLine(
                 color = Color(0x18FFFFFF),
                 start = Offset(padX, size.height - 4.dp.toPx()),
@@ -235,14 +237,12 @@ fun HourlySplineScrubber(
                 strokeWidth = 1f
             )
 
-            // Outer glowing spline halo
             drawPath(
                 path = splinePath,
                 color = moodPalette.accent.copy(alpha = 0.30f),
                 style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Crisp luminous primary spline stroke
             drawPath(
                 path = splinePath,
                 brush = Brush.horizontalGradient(
@@ -251,7 +251,6 @@ fun HourlySplineScrubber(
                 style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Inactive subtle node ticks
             coords.forEachIndexed { idx, pt ->
                 if (idx != safeIndex) {
                     drawCircle(
@@ -262,7 +261,6 @@ fun HourlySplineScrubber(
                 }
             }
 
-            // Active node: vertical crosshair guide + luminous draggable thumb
             val activeCoord = coords[safeIndex]
             drawLine(
                 brush = Brush.verticalGradient(
@@ -279,7 +277,6 @@ fun HourlySplineScrubber(
                 strokeWidth = 1.4.dp.toPx()
             )
 
-            // Luminous thumb outer bloom
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(moodPalette.accent.copy(alpha = 0.55f), Color.Transparent),
@@ -289,13 +286,11 @@ fun HourlySplineScrubber(
                 radius = 18.dp.toPx(),
                 center = activeCoord
             )
-            // Accent ring
             drawCircle(
                 color = moodPalette.accent,
                 radius = 8.dp.toPx(),
                 center = activeCoord
             )
-            // Crisp white center
             drawCircle(
                 color = Color.White,
                 radius = 4.2.dp.toPx(),
@@ -303,12 +298,4 @@ fun HourlySplineScrubber(
             )
         }
     }
-}
-
-fun moodIconFor(mood: WeatherMood): ImageVector = when (mood) {
-    WeatherMood.SNOW_FROST -> Icons.Rounded.AcUnit
-    WeatherMood.RAIN_STORM -> Icons.Rounded.WaterDrop
-    WeatherMood.FOG_MIST -> Icons.Rounded.Cloud
-    WeatherMood.DUST_GHIBLI -> Icons.Rounded.Air
-    WeatherMood.CLEAR_SUNNY -> Icons.Rounded.WbSunny
 }

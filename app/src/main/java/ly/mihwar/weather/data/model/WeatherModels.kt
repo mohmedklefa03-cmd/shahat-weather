@@ -41,6 +41,9 @@ data class LibyanCity(
     /** Automatically uses ICON-EU (~6.5 km) for northern Libya (>= 30°N), ICON-Global for south. */
     val preferredIconModel: String
         get() = if (latitude >= 30.0) "icon_eu" else "icon_global"
+
+    val preferredIconLabelAr: String
+        get() = if (latitude >= 30.0) "ICON-EU (6.5 كم)" else "ICON-Global"
 }
 
 data class HourlyWeatherPoint(
@@ -74,10 +77,21 @@ data class ModelSnapshot(
     val modelNameAr: String,
     val modelCode: String,
     val tempC: Int,
+    val precipProbPct: Int,
     val precipMm: Double,
     val snowCm: Double,
-    val windGustKmh: Int
+    val windGustKmh: Int,
+    val available: Boolean = true
 )
+
+data class HourlyPrecipBar(
+    val hourLabel: String,
+    val precipProbPct: Int,
+    val rainMm: Double,
+    val snowCm: Double
+) {
+    val isSnow: Boolean get() = snowCm > 0.05
+}
 
 data class WeatherScenario(
     val city: LibyanCity,
@@ -85,16 +99,21 @@ data class WeatherScenario(
     val hiTempC: Int,
     val loTempC: Int,
     val modelAgreementPct: Int,
+    val modelSpreadTempC: Double = 1.0,
+    val modelAgreementVerdictAr: String = "توافق مرتفع بين النماذج",
     /** Compact hazard badge shown above hero temp only during active hazards. */
     val hazardBadgeAr: String?,
-    /** Pre-cached contextual AI briefs (switched instantaneously with zero per-user API calls). */
+    /** Pre-cached / deterministic contextual AI briefs (switched instantaneously, zero per-user API calls). */
     val aiBriefs: Map<AiBriefTopic, ContextualAiBrief>,
     val sunriseTime: String,
     val sunsetTime: String,
     val moonPhaseAr: String,
     val hourlyPoints: List<HourlyWeatherPoint>,
     val dailyOutlook: List<DailyForecastItem>,
-    val models: List<ModelSnapshot>
+    val models: List<ModelSnapshot>,
+    val hourlyPrecipBars: List<HourlyPrecipBar> = emptyList(),
+    val fetchedAtEpochMs: Long = 0L,
+    val isFromCache: Boolean = false
 ) {
     fun briefFor(topic: AiBriefTopic): ContextualAiBrief =
         aiBriefs[topic] ?: aiBriefs.values.first()
